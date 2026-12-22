@@ -1,0 +1,19 @@
+# Local Android SDK configuration and signing material
+local.properties
+*.jks
+*.keystore
+keystore.properties
+
+# Build outputs and local IDE state
+*.apk
+*.aab
+.android/
+.gradle/
+**/build/
+.idea/
+
+# Scratch screenshots
+/screenshots/
+/scratch-screenshots/
+**/screenshots/
+*.screenshot.png

@@ -82,7 +82,17 @@ data class TrackingRecord(
     val finishedDate: Long,
 )
 
-data class ExtensionRepo(val id: Long, val url: String, val name: String, val enabled: Boolean = true)
+enum class ExtensionRepoType { MANGA_MIHON, ANIME_ANIYOMI, CUSTOM }
+
+data class ExtensionRepo(
+    val id: Long,
+    val url: String,
+    val name: String,
+    val enabled: Boolean = true,
+    val type: ExtensionRepoType = ExtensionRepoType.CUSTOM,
+    val isBuiltInDefault: Boolean = false,
+    val signingKeyFingerprint: String? = null,
+)
 
 data class SourceVisualPreset(val sourceId: Long, val mediaType: MediaType, val settingsJson: String)
 

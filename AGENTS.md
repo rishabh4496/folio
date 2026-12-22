@@ -13,6 +13,8 @@
 - `:core:domain` owns business models, use cases, and contracts such as `UnifiedMangaSource` and `UnifiedAnimeSource`; it does not depend on features or source adapters.
 - `:source-bridge` adapts external source libraries to domain contracts. Injekt and RxJava are quarantined here and must not be used by any other module.
 - `:source-parsers` hosts built-in Kotatsu/Kototoro parsers and the dynamic `.jar` parser plugin loader. It implements `UnifiedMangaSource` and `UnifiedAnimeSource` from `:core:domain`, like `:source-bridge`.
+- `:source-bridge` is the only module allowed to host Mihon/Aniyomi extension API compatibility types and to use Injekt or RxJava. APK and DEX extensions are private runtime code and must be verified and made read-only before loading.
+- `:source-parsers` keeps Kotatsu parser dependencies private to that module; parser and APK extensions expose only `:core:domain` source contracts to features.
 - `:feature:library`, `:feature:browse`, `:feature:reader`, `:feature:player`, and `:feature:settings` own their user-facing flows and view models. They use domain contracts and the design system; they never access Room or database implementations directly.
 - `:macrobenchmark` contains performance instrumentation and benchmark code only.
 

@@ -2,7 +2,10 @@ package com.folio.core.database
 
 import androidx.paging.PagingSource
 import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import android.content.Context
 import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.usecase.sanitizeFtsQuery
@@ -19,6 +22,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class FolioDatabaseTest {
+    @get:org.junit.Rule
+    val migrationHelper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        FolioDatabase::class.java,
+        emptyList(),
+        FrameworkSQLiteOpenHelperFactory(),
+    )
+
     private lateinit var database: FolioDatabase
 
     @Before
@@ -34,12 +45,12 @@ class FolioDatabaseTest {
 
     @Test
     fun schemaVersionAndExpectedTablesAreExported() = runBlocking {
-        assertTrue(File("schemas/1.json").isFile)
+        assertTrue(File("schemas/com.folio.core.database.FolioDatabase/2.json").isFile)
         val version = database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             cursor.moveToFirst()
             cursor.getInt(0)
         }
-        assertEquals(1, version)
+        assertEquals(2, version)
         val tables = database.openHelper.readableDatabase.query(
             "SELECT name FROM sqlite_master WHERE type = 'table'",
         ).use { cursor ->
@@ -82,6 +93,60 @@ class FolioDatabaseTest {
             // Expected unique index violation.
         }
         database.mediaDao().insert(first.copy(id = 3, mediaType = MediaType.ANIME))
+    }
+
+    @Test
+    fun defaultRepositoriesParseAndSeedIdempotently() = runBlocking {
+        val json = """{"repositories":[{"name":"Keiyoushi","url":"https://example.org/index.pb","type":"MANGA_MIHON","signingKeyFingerprint":"${"a".repeat(64)}"},{"name":"Yuzono Anime","url":"https://example.org/index.min.json","type":"ANIME_ANIYOMI"}]}"""
+        val repos = DefaultExtensionRepos.read(json)
+        assertEquals(2, repos.size)
+        assertTrue(repos.all { it.isBuiltInDefault })
+        assertNotEquals(repos[0].id, repos[1].id)
+        DefaultExtensionRepos.seed(database.openHelper.writableDatabase, repos)
+        DefaultExtensionRepos.seed(database.openHelper.writableDatabase, repos)
+        assertEquals(2, database.extensionRepoDao().getAll().size)
+    }
+
+    @Test
+    fun versionOneMigrationSeedsDefaultsOnceAndPreservesCustomRepositories() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = context.getDatabasePath("folio-stage3-migration-test.db").absolutePath
+        context.deleteDatabase(databaseName)
+        val defaultRepos = DefaultExtensionRepos.read(
+            """{"repositories":[{"name":"Keiyoushi","url":"https://example.org/index.pb","type":"MANGA_MIHON"},{"name":"Yuzono Anime","url":"https://example.org/index.min.json","type":"ANIME_ANIYOMI"}]}""",
+        )
+        val oldDatabase = migrationHelper.createDatabase(databaseName, 1)
+        oldDatabase.execSQL(
+            "INSERT INTO extension_repos (id, url, name, enabled) VALUES (?, ?, ?, ?)",
+            arrayOf<Any?>(3L, "https://custom.example/index.json", "Custom", 0),
+        )
+        oldDatabase.close()
+
+        val migrated = migrationHelper.runMigrationsAndValidate(
+            databaseName,
+            2,
+            true,
+            FolioDatabase.migration1To2(defaultRepos),
+        )
+        val rows = migrated.query("SELECT id, isBuiltInDefault FROM extension_repos").use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getLong(0) to cursor.getInt(1)) }
+        }
+        assertEquals(3, rows.size)
+        assertEquals(1, rows.single { it.first == defaultRepos.first().id }.second)
+        assertEquals(0, rows.single { it.first == 3L }.second)
+        migrated.execSQL("DELETE FROM extension_repos WHERE id = ?", arrayOf<Any?>(defaultRepos.first().id))
+        migrated.close()
+
+        val reopened = Room.databaseBuilder(context, FolioDatabase::class.java, databaseName)
+            .addMigrations(FolioDatabase.migration1To2(defaultRepos))
+            .build()
+        try {
+            assertFalse(reopened.extensionRepoDao().getAll().any { it.id == defaultRepos.first().id })
+            assertEquals(2, reopened.extensionRepoDao().getAll().size)
+        } finally {
+            reopened.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 }
 

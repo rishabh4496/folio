@@ -18,11 +18,14 @@ import javax.inject.Qualifier
 import javax.inject.Singleton
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
+import java.security.MessageDigest
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -74,8 +77,19 @@ private fun ReadingHistoryEntity.toDomain() = ReadingHistory(mediaId, chapterOrE
 private fun ReadingHistory.toEntity() = ReadingHistoryEntity(mediaId, mediaType, chapterOrEpisodeId, lastReadEpochMs, readDurationMs)
 private fun TrackingRecordEntity.toDomain() = TrackingRecord(syncId, libraryId, mediaId, trackingUrl, title, lastProgress, totalUnits, score, status, startedDate, finishedDate)
 private fun TrackingRecord.toEntity() = TrackingRecordEntity(syncId, libraryId, mediaId, trackingUrl, title, lastProgress, totalUnits, score, status, startedDate, finishedDate)
-private fun ExtensionRepoEntity.toDomain() = ExtensionRepo(id, url, name, enabled)
-private fun ExtensionRepo.toEntity() = ExtensionRepoEntity(id, url, name, enabled)
+private fun ExtensionRepoEntity.toDomain() = ExtensionRepo(
+    id = id,
+    url = url,
+    name = name,
+    enabled = enabled,
+    type = ExtensionRepoType.valueOf(type),
+    isBuiltInDefault = isBuiltInDefault,
+    signingKeyFingerprint = signingKeyFingerprint,
+)
+
+private fun ExtensionRepo.toEntity() = ExtensionRepoEntity(
+    id, url, name, enabled, type.name, isBuiltInDefault, signingKeyFingerprint,
+)
 private fun SourceVisualPresetEntity.toDomain() = SourceVisualPreset(sourceId, mediaType, settingsJson)
 private fun SourceVisualPreset.toEntity() = SourceVisualPresetEntity(sourceId, mediaType, settingsJson)
 
@@ -156,10 +170,15 @@ class TrackingRepositoryImpl @Inject constructor(private val dao: TrackingDao, @
 }
 
 @Singleton
-class ExtensionRepoRepositoryImpl @Inject constructor(private val dao: ExtensionRepoDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : ExtensionRepoRepository {
+class ExtensionRepoRepositoryImpl @Inject constructor(
+    private val dao: ExtensionRepoDao,
+    @ApplicationContext private val context: Context,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+) : ExtensionRepoRepository {
     override fun observeRepositories(): Flow<List<ExtensionRepo>> = dao.observe().map { rows -> rows.map(ExtensionRepoEntity::toDomain) }.flowOn(dispatcher)
     override suspend fun save(repository: ExtensionRepo) = dao.save(repository.toEntity())
     override suspend fun delete(repositoryId: Long) = dao.delete(repositoryId)
+    override suspend fun resetDefaults() = dao.saveAll(DefaultExtensionRepos.read(context).map { it.toEntity() })
 }
 
 @Singleton
@@ -181,7 +200,13 @@ class GlobalTagBlacklistRepositoryImpl @Inject constructor(private val dao: Glob
 object DatabaseModule {
     @Provides
     @Singleton
-    fun database(@ApplicationContext context: Context): FolioDatabase = Room.databaseBuilder(context, FolioDatabase::class.java, "folio.db").build()
+    fun database(@ApplicationContext context: Context): FolioDatabase {
+        val defaultRepos = DefaultExtensionRepos.read(context)
+        return Room.databaseBuilder(context, FolioDatabase::class.java, "folio.db")
+            .addMigrations(FolioDatabase.migration1To2(defaultRepos))
+            .addCallback(DefaultRepoSeedCallback(defaultRepos))
+            .build()
+    }
 
     @Provides @IoDispatcher fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO
 
@@ -194,6 +219,43 @@ object DatabaseModule {
     @Provides fun extensionRepoDao(db: FolioDatabase) = db.extensionRepoDao()
     @Provides fun visualPresetDao(db: FolioDatabase) = db.visualPresetDao()
     @Provides fun globalTagBlacklistDao(db: FolioDatabase) = db.globalTagBlacklistDao()
+}
+
+private class DefaultRepoSeedCallback(private val defaultRepos: List<ExtensionRepo>) : RoomDatabase.Callback() {
+    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        DefaultExtensionRepos.seed(db, defaultRepos)
+    }
+}
+
+object DefaultExtensionRepos {
+    fun seed(db: androidx.sqlite.db.SupportSQLiteDatabase, repositories: List<ExtensionRepo>) {
+        repositories.forEach { repo ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO extension_repos (id, url, name, enabled, type, isBuiltInDefault, signingKeyFingerprint) VALUES (?, ?, ?, 1, ?, 1, ?)",
+                arrayOf<Any?>(repo.id, repo.url, repo.name, repo.type.name, repo.signingKeyFingerprint),
+            )
+        }
+    }
+
+    fun read(context: Context): List<ExtensionRepo> = context.assets.open("default_repos.json").bufferedReader().use { read(it.readText()) }
+
+    fun read(json: String): List<ExtensionRepo> {
+        val rows = JSONObject(json).getJSONArray("repositories")
+        return (0 until rows.length()).map { index ->
+            val row = rows.getJSONObject(index)
+            val url = row.getString("url")
+            ExtensionRepo(
+                id = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(8)
+                    .fold(0L) { result, byte -> (result shl 8) or (byte.toLong() and 0xff) },
+                url = url,
+                name = row.getString("name"),
+                type = ExtensionRepoType.valueOf(row.getString("type")),
+                isBuiltInDefault = true,
+                signingKeyFingerprint = row.optString("signingKeyFingerprint").takeIf(String::isNotBlank),
+            )
+        }
+    }
+
 }
 
 @Module

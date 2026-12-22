@@ -167,7 +167,15 @@ data class TrackingRecordEntity(
 )
 
 @Entity(tableName = "extension_repos")
-data class ExtensionRepoEntity(@PrimaryKey val id: Long, val url: String, val name: String, val enabled: Boolean)
+data class ExtensionRepoEntity(
+    @PrimaryKey val id: Long,
+    val url: String,
+    val name: String,
+    val enabled: Boolean,
+    @ColumnInfo(defaultValue = "'CUSTOM'") val type: String = "CUSTOM",
+    @ColumnInfo(defaultValue = "0") val isBuiltInDefault: Boolean = false,
+    val signingKeyFingerprint: String?,
+)
 
 @Entity(tableName = "source_visual_presets", primaryKeys = ["sourceId", "mediaType"])
 data class SourceVisualPresetEntity(val sourceId: Long, val mediaType: MediaType, val settingsJson: String)

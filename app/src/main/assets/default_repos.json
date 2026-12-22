@@ -1,0 +1,36 @@
+{
+  "repositories": [
+    {
+      "name": "Keiyoushi",
+      "url": "https://github.com/keiyoushi/extensions/raw/repo/index.pb",
+      "type": "MANGA_MIHON",
+      "signingKeyFingerprint": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
+    },
+    {
+      "name": "Yuzono Anime",
+      "url": "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json",
+      "type": "ANIME_ANIYOMI",
+      "signingKeyFingerprint": "cbec121aa82ebb02aaa73806992e0368a97d47b5451ed6524816d03084c45905"
+    }
+  ],
+  "parserPlugins": [
+    {
+      "name": "Kotatsu-Redo",
+      "repository": "Kotatsu-Redo/kotatsu-parsers-redo",
+      "releaseApi": "https://api.github.com/repos/Kotatsu-Redo/kotatsu-parsers-redo/releases/latest",
+      "mirrors": ["https://ghproxy.net/https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/releases/latest"]
+    },
+    {
+      "name": "Kototoro",
+      "repository": "skepsun/kototoro-parsers",
+      "releaseApi": "https://api.github.com/repos/skepsun/kototoro-parsers/releases/latest",
+      "mirrors": ["https://ghproxy.net/https://github.com/skepsun/kototoro-parsers/releases/latest"]
+    },
+    {
+      "name": "UMA",
+      "repository": "InvalidDavid/UMA",
+      "releaseApi": "https://api.github.com/repos/InvalidDavid/UMA/releases/latest",
+      "mirrors": ["https://ghproxy.net/https://github.com/InvalidDavid/UMA/releases/latest"]
+    }
+  ]
+}

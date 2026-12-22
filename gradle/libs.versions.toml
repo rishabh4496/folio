@@ -34,6 +34,7 @@ profileinstaller = "1.4.1"
 runtime-tracing = "1.13.1"
 robolectric = "4.18.1"
 desugar-jdk-libs-nio = "2.1.5"
+kotatsu-parsers = "e3c7c00ce86d11bd4a9569c77f37496088d4eaad"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "core-ktx" }
@@ -51,6 +52,7 @@ androidx-graphics-shapes = { module = "androidx.graphics:graphics-shapes", versi
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
@@ -101,6 +103,7 @@ mihonapp-injekt = { module = "com.github.mihonapp:injekt", version.ref = "injekt
 rxjava = { module = "io.reactivex:rxjava", version.ref = "rxjava" }
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
+kotatsu-parsers-redo = { module = "com.github.Kotatsu-Redo:kotatsu-parsers-redo", version.ref = "kotatsu-parsers" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

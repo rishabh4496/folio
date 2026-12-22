@@ -45,6 +45,7 @@ interface ExtensionRepoRepository {
     fun observeRepositories(): Flow<List<ExtensionRepo>>
     suspend fun save(repository: ExtensionRepo)
     suspend fun delete(repositoryId: Long)
+    suspend fun resetDefaults()
 }
 
 interface VisualPresetRepository {

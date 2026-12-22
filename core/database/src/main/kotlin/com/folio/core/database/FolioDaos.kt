@@ -108,6 +108,12 @@ interface ExtensionRepoDao {
     @Upsert
     suspend fun save(repository: ExtensionRepoEntity)
 
+    @Upsert
+    suspend fun saveAll(repositories: List<ExtensionRepoEntity>)
+
+    @Query("SELECT * FROM extension_repos ORDER BY name COLLATE NOCASE")
+    suspend fun getAll(): List<ExtensionRepoEntity>
+
     @Query("DELETE FROM extension_repos WHERE id = :id")
     suspend fun delete(id: Long)
 }

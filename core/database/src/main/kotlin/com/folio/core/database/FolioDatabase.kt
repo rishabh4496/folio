@@ -1,8 +1,11 @@
 package com.folio.core.database
 
 import androidx.room.Database
+import androidx.room.migration.Migration
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.folio.core.domain.model.ExtensionRepo
 
 @Database(
     entities = [
@@ -18,7 +21,7 @@ import androidx.room.TypeConverters
         SourceVisualPresetEntity::class,
         GlobalTagBlacklistEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(FolioTypeConverters::class)
@@ -32,4 +35,15 @@ abstract class FolioDatabase : RoomDatabase() {
     abstract fun extensionRepoDao(): ExtensionRepoDao
     abstract fun visualPresetDao(): VisualPresetDao
     abstract fun globalTagBlacklistDao(): GlobalTagBlacklistDao
+
+    companion object {
+        fun migration1To2(defaultRepos: List<ExtensionRepo>) = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE extension_repos ADD COLUMN type TEXT NOT NULL DEFAULT 'CUSTOM'")
+                db.execSQL("ALTER TABLE extension_repos ADD COLUMN isBuiltInDefault INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE extension_repos ADD COLUMN signingKeyFingerprint TEXT")
+                DefaultExtensionRepos.seed(db, defaultRepos)
+            }
+        }
+    }
 }

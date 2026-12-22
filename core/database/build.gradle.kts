@@ -4,6 +4,10 @@ plugins {
     alias(libs.plugins.room)
 }
 
+android {
+    sourceSets.getByName("test").assets.srcDir("$projectDir/schemas")
+}
+
 room {
     schemaDirectory("$projectDir/schemas")
 }

@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
-    suspend fun snapshot(): FolioBackup = withContext(Dispatchers.IO) {
+    suspend fun snapshot(sourceCatalog: BackupSourceCatalog? = null): FolioBackup = withContext(Dispatchers.IO) {
         val media = database.mediaDao().all()
         val chapters = database.chapterDao().all().groupBy(ChapterEntity::mediaId)
         val episodes = database.episodeDao().all().groupBy(EpisodeEntity::mediaId)
@@ -40,6 +40,15 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
         val tracking = database.trackingDao().all().groupBy(TrackingRecordEntity::mediaId)
         val history = database.historyDao().all().groupBy(ReadingHistoryEntity::mediaId)
         val categories = database.categoryDao().all().map { Category(it.id, it.name, it.order, it.flags) }
+        val categoryAssignments = assignments.values.flatten()
+        val mangaCategoryIds = categoryAssignments
+            .filter { it.mediaType == MediaType.MANGA }
+            .mapTo(mutableSetOf(), MediaCategoryCrossRefEntity::categoryId)
+        val animeCategoryIds = categoryAssignments
+            .filter { it.mediaType == MediaType.ANIME }
+            .mapTo(mutableSetOf(), MediaCategoryCrossRefEntity::categoryId)
+        val assignedCategoryIds = mangaCategoryIds + animeCategoryIds
+        val unassignedCategoryIds = categories.mapTo(mutableSetOf(), Category::id) - assignedCategoryIds
         val repositories = database.extensionRepoDao().getAll().map {
             BackupExtensionStore(it.url, it.name, it.type, signingKeyFingerprint = it.signingKeyFingerprint)
         }
@@ -62,20 +71,22 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
                     parentId = anime?.parentId,
                 )
             },
-            categories = categories,
-            animeCategories = categories,
+            categories = categories.filter { it.id in mangaCategoryIds || it.id in unassignedCategoryIds },
+            animeCategories = categories.filter { it.id in animeCategoryIds },
+            sources = sourceRecords(media, MediaType.MANGA, sourceCatalog?.mangaSources().orEmpty()),
+            animeSources = sourceRecords(media, MediaType.ANIME, sourceCatalog?.animeSources().orEmpty()),
             extensionStores = repositories.filterNot { it.type.equals(ExtensionRepoType.ANIME_ANIYOMI.name, true) },
             animeExtensionStores = repositories.filter { it.type.equals(ExtensionRepoType.ANIME_ANIYOMI.name, true) },
         )
     }
 
     fun restore(backup: FolioBackup): Flow<RestoreProgress> = flow {
-        val categories = (backup.categories + backup.animeCategories).distinctBy(Category::id)
-        val total = categories.size + backup.media.size
+        val categoryPlan = createCategoryRestorePlan(backup)
+        val total = categoryPlan.categories.size + backup.media.size
         var completed = 0
         database.withTransaction {
-            categories.forEach { category ->
-                database.categoryDao().save(CategoryEntity(category.id, category.name, category.order, category.flags))
+            categoryPlan.categories.forEach { category ->
+                database.categoryDao().save(category)
                 completed++
                 if (completed % 100 == 0) emit(RestoreProgress(completed, total, "Restoring categories"))
             }
@@ -92,8 +103,12 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
                 database.mediaDao().upsert(item.toEntity())
                 entry.chapters.forEach { database.chapterDao().upsert(it.toEntity()) }
                 entry.episodes.forEach { database.episodeDao().upsert(it.toEntity()) }
-                entry.categoryIds.forEach { categoryId ->
-                    database.categoryDao().assign(MediaCategoryCrossRefEntity(item.id, item.mediaType, categoryId))
+                entry.categoryIds.forEach { sourceCategoryId ->
+                    val roomCategoryId = categoryPlan.idByTypeAndSourceId[item.mediaType to sourceCategoryId]
+                        ?: sourceCategoryId
+                    database.categoryDao().assign(
+                        MediaCategoryCrossRefEntity(item.id, item.mediaType, roomCategoryId),
+                    )
                 }
                 entry.tracking.forEach { database.trackingDao().save(it.toEntity()) }
                 database.historyDao().recordAll(entry.history.map(ReadingHistory::toEntity))
@@ -118,10 +133,69 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
     }
 }
 
+private data class CategoryRestorePlan(
+    val categories: List<CategoryEntity>,
+    val idByTypeAndSourceId: Map<Pair<MediaType, Long>, Long>,
+)
+
+private fun createCategoryRestorePlan(backup: FolioBackup): CategoryRestorePlan {
+    val sourceCategories = buildList {
+        val knownKeys = mutableSetOf<Pair<MediaType, Long>>()
+        backup.categories.forEach { add(MediaType.MANGA to it) }
+        backup.animeCategories.forEach { add(MediaType.ANIME to it) }
+        backup.categories.forEach { knownKeys.add(MediaType.MANGA to it.id) }
+        backup.animeCategories.forEach { knownKeys.add(MediaType.ANIME to it.id) }
+        backup.media.forEach { entry ->
+            entry.categoryIds.forEach { sourceId ->
+                val key = entry.item.mediaType to sourceId
+                if (knownKeys.add(key)) add(entry.item.mediaType to Category(sourceId, "Category $sourceId"))
+            }
+        }
+    }
+    val reservedIds = sourceCategories.mapTo(mutableSetOf()) { it.second.id }
+    val usedIds = mutableSetOf<Long>()
+    val idByTypeAndSourceId = linkedMapOf<Pair<MediaType, Long>, Long>()
+    val entities = mutableListOf<CategoryEntity>()
+
+    sourceCategories.forEach { (mediaType, category) ->
+        val sourceKey = mediaType to category.id
+        if (sourceKey !in idByTypeAndSourceId) {
+            val roomId = if (usedIds.add(category.id)) {
+                category.id
+            } else {
+                var candidate = 0L
+                while (candidate in usedIds || candidate in reservedIds) candidate++
+                usedIds += candidate
+                candidate
+            }
+            idByTypeAndSourceId[sourceKey] = roomId
+            entities += CategoryEntity(roomId, category.name, category.order, category.flags)
+        }
+    }
+
+    return CategoryRestorePlan(entities, idByTypeAndSourceId)
+}
+
 @EntryPoint
 @InstallIn(SingletonComponent::class)
 interface BackupWorkerEntryPoint {
     fun roomBackupStore(): RoomBackupStore
+    fun backupSourceCatalog(): BackupSourceCatalog
+}
+
+private fun sourceRecords(
+    media: List<MediaEntity>,
+    mediaType: MediaType,
+    catalogSources: List<BackupSource>,
+): List<BackupSource> {
+    val sources = linkedMapOf<Long, BackupSource>()
+    catalogSources.forEach { source -> sources.putIfAbsent(source.id, source) }
+    media.asSequence()
+        .filter { it.mediaType == mediaType }
+        .map(MediaEntity::sourceId)
+        .distinct()
+        .forEach { sourceId -> sources.putIfAbsent(sourceId, BackupSource(sourceId, sourceId.toString())) }
+    return sources.values.toList()
 }
 
 private fun MediaEntity.toDomain(): MediaItem = if (mediaType == MediaType.MANGA) {

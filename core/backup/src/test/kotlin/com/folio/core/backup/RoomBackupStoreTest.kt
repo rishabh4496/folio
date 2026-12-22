@@ -15,6 +15,7 @@ import com.folio.core.domain.model.TrackingRecord
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,7 +82,7 @@ class RoomBackupStoreTest {
                                 fillermark = true,
                             ),
                         ),
-                        categoryIds = setOf(302),
+                        categoryIds = setOf(301),
                         tracking = listOf(
                             TrackingRecord(
                                 syncId = 5,
@@ -115,7 +116,7 @@ class RoomBackupStoreTest {
                     ),
                 ),
                 categories = listOf(Category(301, "Manga library")),
-                animeCategories = listOf(Category(302, "Anime library")),
+                animeCategories = listOf(Category(301, "Anime library")),
             )
 
             val progress = RoomBackupStore(database).restore(backup).toList()
@@ -148,9 +149,14 @@ class RoomBackupStoreTest {
             assertEquals(201L, restoredHistory.chapterOrEpisodeId)
             assertEquals(900L, restoredHistory.readDurationMs)
 
+            val categoryIdsByName = database.categoryDao().all().associate { it.name to it.id }
+            val mangaCategoryId = categoryIdsByName.getValue("Manga library")
+            val animeCategoryId = categoryIdsByName.getValue("Anime library")
+            assertEquals(301L, mangaCategoryId)
+            assertNotEquals(mangaCategoryId, animeCategoryId)
             val assignments = database.categoryDao().allAssignments().associate { it.mediaId to it.categoryId }
-            assertEquals(301L, assignments[100])
-            assertEquals(302L, assignments[200])
+            assertEquals(mangaCategoryId, assignments[100])
+            assertEquals(animeCategoryId, assignments[200])
             assertEquals(MediaType.MANGA, database.chapterDao().get(101)?.mediaType)
             assertEquals(MediaType.ANIME, database.episodeDao().get(201)?.mediaType)
 
@@ -162,6 +168,12 @@ class RoomBackupStoreTest {
             assertEquals(12L, storedAnime?.seasonSourceOrder)
             assertEquals(3, storedAnime?.fetchType)
             assertEquals(100L, storedAnime?.parentId)
+
+            val exported = RoomBackupStore(database).snapshot()
+            assertEquals(listOf("Manga library"), exported.categories.map(Category::name))
+            assertEquals(listOf("Anime library"), exported.animeCategories.map(Category::name))
+            assertEquals(setOf(mangaCategoryId), exported.media.single { it.item.id == 100L }.categoryIds)
+            assertEquals(setOf(animeCategoryId), exported.media.single { it.item.id == 200L }.categoryIds)
         } finally {
             database.close()
         }

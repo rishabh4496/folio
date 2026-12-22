@@ -5,6 +5,7 @@ plugins {
 }
 
 dependencies {
+    implementation(projects.core.backup)
     implementation(projects.core.domain)
     implementation(projects.core.network)
     implementation(projects.core.storage)

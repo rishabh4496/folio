@@ -78,6 +78,15 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
                 oldId?.let { itemIdMap[MediaAlias(backupIndex, it)] ?: it }
             }
             val mergedItem = (plan.item as? AnimeItem)?.copy(parentId = parentId) ?: plan.item
+            val chapterWireMetadata = linkedMapOf<Long, BackupChapterWireMetadata>()
+            plan.records.forEach { (backupIndex, media) ->
+                media.chapterWireMetadata.forEach { (chapterId, metadata) ->
+                    val mergedChapterId = chapterAliases[UnitAlias(backupIndex, media.item.id, chapterId)]
+                    if (mergedChapterId != null && mergedChapterId !in chapterWireMetadata) {
+                        chapterWireMetadata[mergedChapterId] = metadata
+                    }
+                }
+            }
             BackupMedia(
                 item = mergedItem,
                 chapters = chapters,
@@ -91,6 +100,9 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
                 seasonSourceOrder = animeMetadata.seasonSourceOrder,
                 fetchType = animeMetadata.fetchType,
                 parentId = parentId,
+                mangaWireMetadata = plan.records.firstNotNullOfOrNull { it.media.mangaWireMetadata },
+                animeWireMetadata = plan.records.firstNotNullOfOrNull { it.media.animeWireMetadata },
+                chapterWireMetadata = chapterWireMetadata,
             )
         }
 

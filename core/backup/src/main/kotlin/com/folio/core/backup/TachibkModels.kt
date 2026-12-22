@@ -377,13 +377,13 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         }
 
         if (target == ExportTargetProfile.TACHIYOMI_SY || target == ExportTargetProfile.KOMIKKU || target == ExportTargetProfile.FOLIO_UNIVERSAL) {
-            backup.savedSearches.forEach { name ->
-                yield(message(600, TachibkSavedSearchWire(name = name)))
+            backup.savedSearches.forEach { search ->
+                yield(message(600, search.toWire()))
             }
         }
         if (target == ExportTargetProfile.KOMIKKU || target == ExportTargetProfile.FOLIO_UNIVERSAL) {
-            backup.feeds.forEach { name ->
-                yield(message(610, TachibkFeedWire(savedSearch = TachibkSavedSearchWire(name = name))))
+            backup.feeds.forEach { feed ->
+                yield(message(610, feed.toWire()))
             }
         }
 
@@ -547,8 +547,8 @@ class BackupProtoMapperImpl : BackupProtoMapper {
             extensions = extensions,
             preferences = wire.backupPreferences.mapNotNull { it.toDomain() },
             sourcePreferences = wire.backupSourcePreferences.map { it.toDomain() },
-            savedSearches = wire.backupSavedSearches.map { it.name },
-            feeds = wire.backupFeeds.mapNotNull { it.savedSearch?.name },
+            savedSearches = wire.backupSavedSearches.map { it.toDomain() },
+            feeds = wire.backupFeeds.map { it.toDomain() },
             customButtons = when {
                 lowTagAnimeLayout -> wire.anikkuCustomButtons
                 else -> wire.backupCustomButtons
@@ -606,7 +606,7 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         thumbnailUrl = item.thumbnailUrl,
         dateAdded = item.dateAdded,
         viewer = item.viewerFlags,
-        chapters = chapters.map { it.toWire() },
+        chapters = chapters.map { it.toWire(chapterWireMetadata[it.id]) },
         categories = categoryIds.toList(),
         tracking = tracking.map { it.toWire() },
         favorite = item.favorite,
@@ -621,7 +621,20 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         initialized = item.initialized,
         memo = memoBytes(item.memoJson),
         nextUpdate = item.nextUpdate,
-        contentRating = item.contentRating?.toIntOrNull(),
+        contentRating = mangaWireMetadata?.contentRating ?: item.contentRating?.toIntOrNull(),
+        altTitles = mangaWireMetadata?.altTitles.orEmpty(),
+        banner = mangaWireMetadata?.banner,
+        language = mangaWireMetadata?.language,
+        score = mangaWireMetadata?.score,
+        readingMode = mangaWireMetadata?.readingMode,
+        votes = mangaWireMetadata?.votes,
+        originalLanguage = mangaWireMetadata?.originalLanguage,
+        externalLinks = mangaWireMetadata?.externalLinks.orEmpty(),
+        trackers = mangaWireMetadata?.trackers.orEmpty().map { TachibkStringPairWire(it.key, it.value) },
+        views = mangaWireMetadata?.views,
+        likes = mangaWireMetadata?.likes,
+        followers = mangaWireMetadata?.followers,
+        extraInfo = mangaWireMetadata?.extraInfo.orEmpty(),
     )
 
     private fun BackupMedia.toAnimeWire(item: AnimeItem) = TachibkAnimeWire(
@@ -650,7 +663,20 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         favoriteModifiedAt = item.favoriteModifiedAt,
         memo = memoBytes(item.memoJson),
         nextUpdate = item.nextUpdate,
-        contentRating = item.contentRating?.toIntOrNull(),
+        contentRating = animeWireMetadata?.contentRating ?: item.contentRating?.toIntOrNull(),
+        altTitles = animeWireMetadata?.altTitles.orEmpty(),
+        banner = animeWireMetadata?.banner,
+        language = animeWireMetadata?.language,
+        score = animeWireMetadata?.score,
+        readingMode = animeWireMetadata?.readingMode,
+        votes = animeWireMetadata?.votes,
+        originalLanguage = animeWireMetadata?.originalLanguage,
+        externalLinks = animeWireMetadata?.externalLinks.orEmpty(),
+        trackers = animeWireMetadata?.trackers.orEmpty().map { TachibkStringPairWire(it.key, it.value) },
+        views = animeWireMetadata?.views,
+        likes = animeWireMetadata?.likes,
+        followers = animeWireMetadata?.followers,
+        extraInfo = animeWireMetadata?.extraInfo.orEmpty(),
         backgroundUrl = backgroundUrl ?: item.backgroundUrl,
         parentId = parentId ?: item.parentId,
         id = item.id,
@@ -662,7 +688,7 @@ class BackupProtoMapperImpl : BackupProtoMapper {
 
     private fun MangaItem.toWireChapter(chapter: ChapterItem) = chapter.toWire()
 
-    private fun ChapterItem.toWire() = TachibkChapterWire(
+    private fun ChapterItem.toWire(metadata: BackupChapterWireMetadata? = null) = TachibkChapterWire(
         url = url,
         name = name,
         scanlator = scanlator,
@@ -674,8 +700,18 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         chapterNumber = chapterNumber,
         sourceOrder = sourceOrder,
         lastModifiedAt = lastModifiedAt,
-        scanlators = scanlator?.let(::listOf).orEmpty(),
-        thumbnailUrl = thumbnailUrl,
+        volume = metadata?.volume,
+        number = metadata?.number,
+        scanlators = metadata?.scanlators ?: scanlator?.let(::listOf).orEmpty(),
+        language = metadata?.language,
+        contentAccess = metadata?.contentAccess ?: 0,
+        note = metadata?.note,
+        unlockAt = metadata?.unlockAt,
+        thumbnailUrl = metadata?.thumbnailUrl ?: thumbnailUrl,
+        thumbnailAspectRatio = metadata?.thumbnailAspectRatio ?: 1.0,
+        views = metadata?.views,
+        likes = metadata?.likes,
+        hasMusic = metadata?.hasMusic ?: false,
     )
 
     private fun EpisodeItem.toWire() = TachibkEpisodeWire(
@@ -753,6 +789,10 @@ class BackupProtoMapperImpl : BackupProtoMapper {
             categoryIds = item.categories.toSet(),
             tracking = item.tracking.map { it.toDomain(mediaId) },
             history = item.history.mapNotNull { it.toDomain(mediaId, chapters, emptyList(), MediaType.MANGA) },
+            mangaWireMetadata = item.toBackupMetadata(),
+            chapterWireMetadata = item.chapters.zip(chapters).associate { (wire, chapter) ->
+                chapter.id to wire.toBackupMetadata()
+            },
         )
     }
 
@@ -802,12 +842,62 @@ class BackupProtoMapperImpl : BackupProtoMapper {
             seasonSourceOrder = seasonSourceOrder,
             fetchType = fetchType,
             parentId = parentId,
+            animeWireMetadata = toBackupMetadata(),
         )
     }
 
     private fun TachibkMangaWire.toDomain() = BackupMedia(
         item = MangaItem(id = stableId("$source:$url"), sourceId = source, url = url, title = title),
     ).toDomainManga(this)
+
+    private fun TachibkMangaWire.toBackupMetadata() = BackupMihonMediaWireMetadata(
+        altTitles = altTitles,
+        banner = banner,
+        language = language,
+        contentRating = contentRating,
+        score = score,
+        readingMode = readingMode,
+        votes = votes,
+        originalLanguage = originalLanguage,
+        externalLinks = externalLinks,
+        trackers = trackers.map { BackupStringPair(it.key, it.value) },
+        views = views,
+        likes = likes,
+        followers = followers,
+        extraInfo = extraInfo,
+    )
+
+    private fun TachibkChapterWire.toBackupMetadata() = BackupChapterWireMetadata(
+        volume = volume,
+        number = number,
+        scanlators = scanlators,
+        language = language,
+        contentAccess = contentAccess,
+        note = note,
+        unlockAt = unlockAt,
+        thumbnailUrl = thumbnailUrl,
+        thumbnailAspectRatio = thumbnailAspectRatio,
+        views = views,
+        likes = likes,
+        hasMusic = hasMusic,
+    )
+
+    private fun TachibkAnimeWire.toBackupMetadata() = BackupMihonMediaWireMetadata(
+        altTitles = altTitles,
+        banner = banner,
+        language = language,
+        contentRating = contentRating,
+        score = score,
+        readingMode = readingMode,
+        votes = votes,
+        originalLanguage = originalLanguage,
+        externalLinks = externalLinks,
+        trackers = trackers.map { BackupStringPair(it.key, it.value) },
+        views = views,
+        likes = likes,
+        followers = followers,
+        extraInfo = extraInfo,
+    )
 
     private fun TachibkChapterWire.toDomain(mediaId: Long, sourceId: Long) = ChapterItem(
         id = stableId("$sourceId:$url"),
@@ -921,6 +1011,14 @@ class BackupProtoMapperImpl : BackupProtoMapper {
         sourceId = sourceKey.toLongOrNull() ?: stableId(sourceKey),
         values = prefs.mapNotNull { it.toDomain() },
     )
+
+    private fun BackupSavedSearch.toWire() = TachibkSavedSearchWire(name, query, filterList, source)
+
+    private fun TachibkSavedSearchWire.toDomain() = BackupSavedSearch(name, query, filterList, source)
+
+    private fun BackupFeed.toWire() = TachibkFeedWire(source, global, savedSearch?.toWire())
+
+    private fun TachibkFeedWire.toDomain() = BackupFeed(source, global, savedSearch?.toDomain())
 
     private fun BackupExtensionStore.toWire() = TachibkExtensionRepoWire(
         baseUrl = url,

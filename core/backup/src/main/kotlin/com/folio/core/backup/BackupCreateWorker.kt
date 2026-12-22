@@ -33,13 +33,13 @@ class BackupCreateWorker(
             val root = FolioStorageManager(applicationContext).currentLayout()?.root
                 ?: return Result.failure()
             val destination = root.childDirectory(FOLIO_DIRECTORY_NAME).childDirectory(AUTO_BACKUP_DIRECTORY_NAME)
-            val store = EntryPointAccessors.fromApplication(
+            val backupServices = EntryPointAccessors.fromApplication(
                 applicationContext,
                 BackupWorkerEntryPoint::class.java,
-            ).roomBackupStore()
+            )
             val creator = FolioBackupCreator(BackupProtoMapperImpl())
             val file = creator.create(
-                backup = store.snapshot(),
+                backup = backupServices.roomBackupStore().snapshot(backupServices.backupSourceCatalog()),
                 target = target,
                 directory = destination,
                 onProgress = { progress ->
@@ -53,7 +53,7 @@ class BackupCreateWorker(
             )
             val validation = BackupFileValidator.validate(file)
             if (!validation.valid) throw IOException(validation.error)
-            pruneBackups(destination, retentionCount)
+            BackupRetention.prune(destination, retentionCount)
             Result.success(
                 Data.Builder()
                     .putString(KEY_OUTPUT_URI, file.uri.toString())
@@ -68,18 +68,6 @@ class BackupCreateWorker(
             Result.retry()
         } catch (_: Exception) {
             Result.retry()
-        }
-    }
-
-    private fun pruneBackups(directory: UniFile, retentionCount: Int) {
-        val archives = directory.listFiles().orEmpty()
-            .filter { file ->
-                val name = file.name.orEmpty()
-                file.isFile && name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_SUFFIX)
-            }
-            .sortedWith(compareByDescending<UniFile> { it.lastModified() }.thenBy { it.name.orEmpty() })
-        archives.drop(retentionCount).forEach { oldBackup ->
-            check(oldBackup.delete()) { "Unable to remove an expired backup" }
         }
     }
 
@@ -106,6 +94,24 @@ class BackupCreateWorker(
         private const val BACKUP_FILE_PREFIX = "app.folio_"
         private const val BACKUP_FILE_SUFFIX = ".tachibk"
     }
+}
+
+internal object BackupRetention {
+    fun prune(directory: UniFile, retentionCount: Int) {
+        require(retentionCount >= 1) { "Backup retention must keep at least one archive" }
+        val archives = directory.listFiles().orEmpty()
+            .filter { file ->
+                val name = file.name.orEmpty()
+                file.isFile && name.startsWith(BACKUP_FILE_PREFIX) && name.endsWith(BACKUP_FILE_SUFFIX)
+            }
+            .sortedWith(compareByDescending<UniFile> { it.lastModified() }.thenBy { it.name.orEmpty() })
+        archives.drop(retentionCount).forEach { oldBackup ->
+            check(oldBackup.delete()) { "Unable to remove an expired backup" }
+        }
+    }
+
+    private const val BACKUP_FILE_PREFIX = "app.folio_"
+    private const val BACKUP_FILE_SUFFIX = ".tachibk"
 }
 
 /** Enqueues a unique offline periodic backup after the user has granted SAF tree access. */

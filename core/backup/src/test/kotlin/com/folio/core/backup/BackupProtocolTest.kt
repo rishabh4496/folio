@@ -11,6 +11,10 @@ import com.folio.core.domain.model.TrackingRecord
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.GZIPOutputStream
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +165,171 @@ class BackupProtocolTest {
         }.toByteArray()
 
         assertTrue(mapper.read(ByteArrayInputStream(compressed)).media.isEmpty())
+    }
+
+    @Test
+    fun preservesSavedSearchQueriesFiltersAndFeedSourceAcrossReadAndWrite() {
+        val backup = FolioBackup(
+            savedSearches = listOf(BackupSavedSearch("Recent", "title:book", "sort:latest", 42)),
+            feeds = listOf(
+                BackupFeed(
+                    source = 42,
+                    global = false,
+                    savedSearch = BackupSavedSearch("Updates", "status:ongoing", "unread:true", 42),
+                ),
+            ),
+        )
+
+        val restored = mapper.read(
+            ByteArrayInputStream(encodeMessages(mapper.messages(backup, ExportTargetProfile.KOMIKKU).toList())),
+            BackupWireKind.MIHON,
+        )
+
+        assertEquals(backup.savedSearches, restored.savedSearches)
+        assertEquals(backup.feeds, restored.feeds)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun preservesMihonMangaAndChapterExtendedTagsAcrossReadAndWrite() {
+        val externalLink = byteArrayOf(0x0a, 0x04, 't'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(), 't'.code.toByte())
+        val extraInfo = byteArrayOf(0x0a, 0x03, 'x'.code.toByte(), 't'.code.toByte(), 'r'.code.toByte())
+        val mangaWire = TachibkMangaWire(
+            source = 42,
+            url = "series/extended",
+            title = "Extended",
+            chapters = listOf(
+                TachibkChapterWire(
+                    url = "chapter/extended",
+                    name = "Chapter extended",
+                    lastPageRead = 12,
+                    volume = "3",
+                    number = "3.5",
+                    scanlators = listOf("Team A", "Team B"),
+                    language = "en",
+                    contentAccess = 2,
+                    note = "chapter note",
+                    unlockAt = 1234,
+                    thumbnailUrl = "https://example.org/chapter.jpg",
+                    thumbnailAspectRatio = 1.42,
+                    views = 450,
+                    likes = 29,
+                    hasMusic = true,
+                ),
+            ),
+            altTitles = listOf("Alt one", "Alt two"),
+            banner = "https://example.org/banner.jpg",
+            language = "ja",
+            contentRating = 2,
+            score = 85,
+            readingMode = 4,
+            votes = 67,
+            originalLanguage = "ja",
+            externalLinks = listOf(externalLink),
+            trackers = listOf(TachibkStringPairWire("tracker", "12345")),
+            views = 1000,
+            likes = 200,
+            followers = 300,
+            extraInfo = listOf(extraInfo),
+        )
+        val incoming = encodeMessages(
+            listOf(
+                BackupProtoMessage(
+                    rootFieldNumber = 1,
+                    payload = ProtoBuf.encodeToByteArray(TachibkMangaWire.serializer(), mangaWire),
+                ),
+            ),
+        )
+
+        val restored = mapper.read(ByteArrayInputStream(incoming), BackupWireKind.MIHON)
+        val exported = mapper.messages(restored, ExportTargetProfile.MIHON)
+            .single { it.rootFieldNumber == 1 }
+            .let { ProtoBuf.decodeFromByteArray(TachibkMangaWire.serializer(), it.payload) }
+        val exportedChapter = exported.chapters.single()
+
+        assertEquals(mangaWire.altTitles, exported.altTitles)
+        assertEquals(mangaWire.banner, exported.banner)
+        assertEquals(mangaWire.language, exported.language)
+        assertEquals(mangaWire.contentRating, exported.contentRating)
+        assertEquals(mangaWire.score, exported.score)
+        assertEquals(mangaWire.readingMode, exported.readingMode)
+        assertEquals(mangaWire.votes, exported.votes)
+        assertEquals(mangaWire.originalLanguage, exported.originalLanguage)
+        assertArrayEquals(externalLink, exported.externalLinks.single())
+        assertEquals(mangaWire.trackers, exported.trackers)
+        assertEquals(mangaWire.views, exported.views)
+        assertEquals(mangaWire.likes, exported.likes)
+        assertEquals(mangaWire.followers, exported.followers)
+        assertArrayEquals(extraInfo, exported.extraInfo.single())
+        assertEquals(mangaWire.chapters.single().volume, exportedChapter.volume)
+        assertEquals(mangaWire.chapters.single().number, exportedChapter.number)
+        assertEquals(mangaWire.chapters.single().scanlators, exportedChapter.scanlators)
+        assertEquals(mangaWire.chapters.single().language, exportedChapter.language)
+        assertEquals(mangaWire.chapters.single().contentAccess, exportedChapter.contentAccess)
+        assertEquals(mangaWire.chapters.single().note, exportedChapter.note)
+        assertEquals(mangaWire.chapters.single().unlockAt, exportedChapter.unlockAt)
+        assertEquals(mangaWire.chapters.single().thumbnailUrl, exportedChapter.thumbnailUrl)
+        assertEquals(mangaWire.chapters.single().thumbnailAspectRatio, exportedChapter.thumbnailAspectRatio, 0.0)
+        assertEquals(mangaWire.chapters.single().views, exportedChapter.views)
+        assertEquals(mangaWire.chapters.single().likes, exportedChapter.likes)
+        assertEquals(mangaWire.chapters.single().hasMusic, exportedChapter.hasMusic)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    @Test
+    fun preservesAniyomiAnimeExtendedTagsAcrossReadAndWrite() {
+        val externalLink = byteArrayOf(0x0a, 0x04, 'a'.code.toByte(), 'n'.code.toByte(), 'i'.code.toByte(), 'm'.code.toByte())
+        val extraInfo = byteArrayOf(0x0a, 0x03, 's'.code.toByte(), 'e'.code.toByte(), 'a'.code.toByte())
+        val animeWire = TachibkAnimeWire(
+            source = 42,
+            url = "anime/extended",
+            title = "Extended anime",
+            id = 701,
+            altTitles = listOf("Alternative anime"),
+            banner = "https://example.org/anime-banner.jpg",
+            language = "ja",
+            contentRating = 1,
+            score = 91,
+            readingMode = 3,
+            votes = 47,
+            originalLanguage = "ja",
+            externalLinks = listOf(externalLink),
+            trackers = listOf(TachibkStringPairWire("tracker", "anime-id")),
+            views = 700,
+            likes = 80,
+            followers = 90,
+            extraInfo = listOf(extraInfo),
+        )
+        val incoming = encodeMessages(
+            listOf(
+                BackupProtoMessage(rootFieldNumber = 500, payload = byteArrayOf(0), wireType = 0),
+                BackupProtoMessage(
+                    rootFieldNumber = 501,
+                    payload = ProtoBuf.encodeToByteArray(TachibkAnimeWire.serializer(), animeWire),
+                ),
+            ),
+        )
+
+        val restored = mapper.read(ByteArrayInputStream(incoming))
+        val exported = mapper.messages(restored, ExportTargetProfile.ANIYOMI_ANIMETAIL)
+            .single { it.rootFieldNumber == 501 }
+            .let { ProtoBuf.decodeFromByteArray(TachibkAnimeWire.serializer(), it.payload) }
+
+        assertEquals(animeWire.id, exported.id)
+        assertEquals(animeWire.altTitles, exported.altTitles)
+        assertEquals(animeWire.banner, exported.banner)
+        assertEquals(animeWire.language, exported.language)
+        assertEquals(animeWire.contentRating, exported.contentRating)
+        assertEquals(animeWire.score, exported.score)
+        assertEquals(animeWire.readingMode, exported.readingMode)
+        assertEquals(animeWire.votes, exported.votes)
+        assertEquals(animeWire.originalLanguage, exported.originalLanguage)
+        assertArrayEquals(externalLink, exported.externalLinks.single())
+        assertEquals(animeWire.trackers, exported.trackers)
+        assertEquals(animeWire.views, exported.views)
+        assertEquals(animeWire.likes, exported.likes)
+        assertEquals(animeWire.followers, exported.followers)
+        assertArrayEquals(extraInfo, exported.extraInfo.single())
     }
 
     private fun encodeRoot(backup: FolioBackup, target: ExportTargetProfile): ByteArray =

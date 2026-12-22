@@ -14,6 +14,39 @@ import org.junit.Test
 
 class BackupMergerTest {
     @Test
+    fun preservesPriorityWireMetadataWhenMergingDuplicateMediaAndChapters() {
+        val primaryMetadata = BackupMihonMediaWireMetadata(altTitles = listOf("Priority alt"), language = "ja")
+        val laterMetadata = BackupMihonMediaWireMetadata(altTitles = listOf("Later alt"), language = "en")
+        val primaryChapterMetadata = BackupChapterWireMetadata(volume = "2", number = "2.5", language = "ja")
+        val laterChapterMetadata = BackupChapterWireMetadata(volume = "9", number = "9", language = "en")
+        val merged = BackupMerger().merge(
+            FolioBackup(
+                media = listOf(
+                    BackupMedia(
+                        MangaItem(1, 7, "manga/extended", "Manga"),
+                        chapters = listOf(ChapterItem(11, 1, "chapter/1", "Chapter")),
+                        mangaWireMetadata = primaryMetadata,
+                        chapterWireMetadata = mapOf(11L to primaryChapterMetadata),
+                    ),
+                ),
+            ),
+            FolioBackup(
+                media = listOf(
+                    BackupMedia(
+                        MangaItem(21, 7, "manga/extended", "Manga"),
+                        chapters = listOf(ChapterItem(111, 21, "chapter/1", "Chapter")),
+                        mangaWireMetadata = laterMetadata,
+                        chapterWireMetadata = mapOf(111L to laterChapterMetadata),
+                    ),
+                ),
+            ),
+        ).media.single()
+
+        assertEquals(primaryMetadata, merged.mangaWireMetadata)
+        assertEquals(primaryChapterMetadata, merged.chapterWireMetadata.values.single())
+    }
+
+    @Test
     fun mergesChapterProgressPriorityMetadataAndHistoryDuration() {
         val first = BackupMedia(
             item = MangaItem(1, 7, "manga/a", "Priority title", genres = listOf("Action"), dateAdded = 500),
@@ -151,15 +184,15 @@ class BackupMergerTest {
         val result = BackupMerger().merge(
             FolioBackup(
                 preferences = listOf(BackupPreference("theme", "dark")),
-                savedSearches = listOf("Action", "Drama"),
-                feeds = listOf("feed-a"),
+                savedSearches = listOf(BackupSavedSearch("Action"), BackupSavedSearch("Drama")),
+                feeds = listOf(BackupFeed(source = 3, savedSearch = BackupSavedSearch("feed-a"))),
                 customButtons = listOf(BackupCustomButton("button", "a", 1)),
                 extensions = listOf(BackupExtension("org.example.extension")),
             ),
             FolioBackup(
                 preferences = listOf(BackupPreference("theme", "light"), BackupPreference("reader", "rtl")),
-                savedSearches = listOf("Drama", "Comedy"),
-                feeds = listOf("feed-b"),
+                savedSearches = listOf(BackupSavedSearch("Drama"), BackupSavedSearch("Comedy")),
+                feeds = listOf(BackupFeed(source = 4, global = false, savedSearch = BackupSavedSearch("feed-b"))),
                 customButtons = listOf(BackupCustomButton("button", "a", 1), BackupCustomButton("other", "b", 2)),
                 extensions = listOf(
                     BackupExtension("org.example.extension", byteArrayOf(1, 2, 3)),
@@ -169,8 +202,17 @@ class BackupMergerTest {
         )
 
         assertEquals(listOf(BackupPreference("theme", "dark"), BackupPreference("reader", "rtl")), result.preferences)
-        assertEquals(listOf("Action", "Drama", "Comedy"), result.savedSearches)
-        assertEquals(listOf("feed-a", "feed-b"), result.feeds)
+        assertEquals(
+            listOf(BackupSavedSearch("Action"), BackupSavedSearch("Drama"), BackupSavedSearch("Comedy")),
+            result.savedSearches,
+        )
+        assertEquals(
+            listOf(
+                BackupFeed(source = 3, savedSearch = BackupSavedSearch("feed-a")),
+                BackupFeed(source = 4, global = false, savedSearch = BackupSavedSearch("feed-b")),
+            ),
+            result.feeds,
+        )
         assertEquals(
             listOf(BackupCustomButton("button", "a", 1), BackupCustomButton("other", "b", 2)),
             result.customButtons,

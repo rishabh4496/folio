@@ -1,0 +1,211 @@
+package com.folio.core.database
+
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
+import androidx.room.withTransaction
+import com.folio.core.domain.model.*
+import com.folio.core.domain.repository.*
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Inject
+import javax.inject.Qualifier
+import javax.inject.Singleton
+import android.content.Context
+import androidx.room.Room
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class IoDispatcher
+
+private fun MediaEntity.toDomain(): MediaItem {
+    return if (mediaType == MediaType.MANGA) MangaItem(
+        id, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl, favorite,
+        dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy,
+        initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators,
+    ) else AnimeItem(
+        id, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl, favorite,
+        dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy,
+        initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators,
+    )
+}
+
+private fun MediaItem.toEntity() = MediaEntity(
+    id, mediaType, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl,
+    favorite, dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy,
+    initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators,
+)
+
+private fun ChapterEntity.toDomain() = ChapterItem(
+    id, mediaId, url, name, scanlator, read, bookmark, lastPageRead, dateFetch, dateUpload,
+    chapterNumber, sourceOrder, lastModifiedAt, thumbnailUrl,
+)
+
+private fun ChapterItem.toEntity() = ChapterEntity(
+    id, mediaId, MediaType.MANGA, url, name, scanlator, read, bookmark, lastPageRead, dateFetch,
+    dateUpload, chapterNumber, sourceOrder, lastModifiedAt, thumbnailUrl,
+)
+
+private fun EpisodeEntity.toDomain() = EpisodeItem(
+    id, mediaId, url, name, scanlator, read, bookmark, lastPageRead, dateFetch, dateUpload,
+    chapterNumber, sourceOrder, lastModifiedAt, thumbnailUrl, seen, lastSecondSeen, totalSeconds,
+    fillermark, summary, previewUrl, seasonParentId,
+)
+
+private fun EpisodeItem.toEntity() = EpisodeEntity(
+    id, mediaId, MediaType.ANIME, url, name, scanlator, read, bookmark, lastPageRead, dateFetch,
+    dateUpload, chapterNumber, sourceOrder, lastModifiedAt, thumbnailUrl, seen, lastSecondSeen,
+    totalSeconds, fillermark, summary, previewUrl, seasonParentId,
+)
+
+private fun CategoryEntity.toDomain() = Category(id, name, order, flags)
+private fun Category.toEntity() = CategoryEntity(id, name, order, flags)
+private fun ReadingHistoryEntity.toDomain() = ReadingHistory(mediaId, chapterOrEpisodeId, lastReadEpochMs, readDurationMs, mediaType)
+private fun ReadingHistory.toEntity() = ReadingHistoryEntity(mediaId, mediaType, chapterOrEpisodeId, lastReadEpochMs, readDurationMs)
+private fun TrackingRecordEntity.toDomain() = TrackingRecord(syncId, libraryId, mediaId, trackingUrl, title, lastProgress, totalUnits, score, status, startedDate, finishedDate)
+private fun TrackingRecord.toEntity() = TrackingRecordEntity(syncId, libraryId, mediaId, trackingUrl, title, lastProgress, totalUnits, score, status, startedDate, finishedDate)
+private fun ExtensionRepoEntity.toDomain() = ExtensionRepo(id, url, name, enabled)
+private fun ExtensionRepo.toEntity() = ExtensionRepoEntity(id, url, name, enabled)
+private fun SourceVisualPresetEntity.toDomain() = SourceVisualPreset(sourceId, mediaType, settingsJson)
+private fun SourceVisualPreset.toEntity() = SourceVisualPresetEntity(sourceId, mediaType, settingsJson)
+
+@Singleton
+class LibraryRepositoryImpl @Inject constructor(
+    private val dao: MediaDao,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+) : LibraryRepository {
+    override fun observeLibrary(): Flow<PagingData<MediaItem>> = Pager(PagingConfig(30)) { dao.pagingLibrary() }
+        .flow.map { page -> page.map(MediaEntity::toDomain) }.flowOn(dispatcher)
+
+    override fun observeMedia(mediaId: Long): Flow<MediaItem?> = dao.observe(mediaId).flowOn(dispatcher).map { it?.toDomain() }
+
+    override fun search(query: String): Flow<PagingData<MediaItem>> = Pager(PagingConfig(30)) { dao.search(query) }
+        .flow.map { page -> page.map(MediaEntity::toDomain) }.flowOn(dispatcher)
+
+    override suspend fun toggleFavorite(mediaId: Long, modifiedAt: Long) = dao.toggleFavorite(mediaId, modifiedAt)
+}
+
+@Singleton
+class ChapterRepositoryImpl @Inject constructor(
+    private val database: FolioDatabase,
+    private val dao: ChapterDao,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+) : ChapterRepository {
+    override fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
+        .flow.map { page -> page.map(ChapterEntity::toDomain) }.flowOn(dispatcher)
+
+    override suspend fun getChapter(id: Long): ChapterItem? = dao.get(id)?.toDomain()
+
+    override suspend fun updateProgress(chapter: ChapterItem): ChapterItem = database.withTransaction {
+        val merged = dao.get(chapter.id)?.toDomain()?.let { mergeChapterProgress(it, chapter) } ?: chapter
+        dao.upsert(merged.toEntity())
+        merged
+    }
+}
+
+@Singleton
+class EpisodeRepositoryImpl @Inject constructor(
+    private val database: FolioDatabase,
+    private val dao: EpisodeDao,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+) : EpisodeRepository {
+    override fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
+        .flow.map { page -> page.map(EpisodeEntity::toDomain) }.flowOn(dispatcher)
+
+    override suspend fun getEpisode(id: Long): EpisodeItem? = dao.get(id)?.toDomain()
+
+    override suspend fun updateProgress(episode: EpisodeItem): EpisodeItem = database.withTransaction {
+        val merged = dao.get(episode.id)?.toDomain()?.let { mergeEpisodeProgress(it, episode) } ?: episode
+        dao.upsert(merged.toEntity())
+        merged
+    }
+}
+
+@Singleton
+class CategoryRepositoryImpl @Inject constructor(private val dao: CategoryDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : CategoryRepository {
+    override fun observeCategories(): Flow<List<Category>> = dao.observe().map { rows -> rows.map(CategoryEntity::toDomain) }.flowOn(dispatcher)
+    override suspend fun save(category: Category) = dao.save(category.toEntity())
+    override suspend fun delete(categoryId: Long) = dao.delete(categoryId)
+    override suspend fun assign(mediaId: Long, mediaType: MediaType, categoryId: Long, assigned: Boolean) {
+        if (assigned) dao.assign(MediaCategoryCrossRefEntity(mediaId, mediaType, categoryId))
+        else dao.unassign(mediaId, mediaType, categoryId)
+    }
+}
+
+@Singleton
+class HistoryRepositoryImpl @Inject constructor(private val dao: HistoryDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : HistoryRepository {
+    override fun observeHistory(mediaId: Long): Flow<List<ReadingHistory>> = dao.observe(mediaId).map { rows -> rows.map(ReadingHistoryEntity::toDomain) }.flowOn(dispatcher)
+    override suspend fun record(history: ReadingHistory) = dao.record(history.toEntity())
+}
+
+@Singleton
+class TrackingRepositoryImpl @Inject constructor(private val dao: TrackingDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : TrackingRepository {
+    override fun observeTracking(mediaId: Long): Flow<List<TrackingRecord>> = dao.observe(mediaId).map { rows -> rows.map(TrackingRecordEntity::toDomain) }.flowOn(dispatcher)
+    override suspend fun save(record: TrackingRecord) = dao.save(record.toEntity())
+    override suspend fun delete(syncId: Long, libraryId: Long, mediaId: Long) = dao.delete(syncId, libraryId, mediaId)
+}
+
+@Singleton
+class ExtensionRepoRepositoryImpl @Inject constructor(private val dao: ExtensionRepoDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : ExtensionRepoRepository {
+    override fun observeRepositories(): Flow<List<ExtensionRepo>> = dao.observe().map { rows -> rows.map(ExtensionRepoEntity::toDomain) }.flowOn(dispatcher)
+    override suspend fun save(repository: ExtensionRepo) = dao.save(repository.toEntity())
+    override suspend fun delete(repositoryId: Long) = dao.delete(repositoryId)
+}
+
+@Singleton
+class VisualPresetRepositoryImpl @Inject constructor(private val dao: VisualPresetDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : VisualPresetRepository {
+    override fun observePreset(sourceId: Long, mediaType: MediaType): Flow<SourceVisualPreset?> = dao.observe(sourceId, mediaType).map { it?.toDomain() }.flowOn(dispatcher)
+    override suspend fun save(preset: SourceVisualPreset) = dao.save(preset.toEntity())
+}
+
+@Singleton
+class GlobalTagBlacklistRepositoryImpl @Inject constructor(private val dao: GlobalTagBlacklistDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : GlobalTagBlacklistRepository {
+    override fun observeTags(): Flow<List<GlobalTagBlacklist>> = dao.observe().map { rows -> rows.map { GlobalTagBlacklist(it.tag) } }.flowOn(dispatcher)
+    override suspend fun setBlocked(tag: String, blocked: Boolean) {
+        if (blocked) dao.block(GlobalTagBlacklistEntity(tag)) else dao.unblock(tag)
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    @Provides
+    @Singleton
+    fun database(@ApplicationContext context: Context): FolioDatabase = Room.databaseBuilder(context, FolioDatabase::class.java, "folio.db").build()
+
+    @Provides @IoDispatcher fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO
+
+    @Provides fun mediaDao(db: FolioDatabase) = db.mediaDao()
+    @Provides fun chapterDao(db: FolioDatabase) = db.chapterDao()
+    @Provides fun episodeDao(db: FolioDatabase) = db.episodeDao()
+    @Provides fun categoryDao(db: FolioDatabase) = db.categoryDao()
+    @Provides fun historyDao(db: FolioDatabase) = db.historyDao()
+    @Provides fun trackingDao(db: FolioDatabase) = db.trackingDao()
+    @Provides fun extensionRepoDao(db: FolioDatabase) = db.extensionRepoDao()
+    @Provides fun visualPresetDao(db: FolioDatabase) = db.visualPresetDao()
+    @Provides fun globalTagBlacklistDao(db: FolioDatabase) = db.globalTagBlacklistDao()
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryBindings {
+    @Binds abstract fun library(impl: LibraryRepositoryImpl): LibraryRepository
+    @Binds abstract fun chapters(impl: ChapterRepositoryImpl): ChapterRepository
+    @Binds abstract fun episodes(impl: EpisodeRepositoryImpl): EpisodeRepository
+    @Binds abstract fun categories(impl: CategoryRepositoryImpl): CategoryRepository
+    @Binds abstract fun history(impl: HistoryRepositoryImpl): HistoryRepository
+    @Binds abstract fun tracking(impl: TrackingRepositoryImpl): TrackingRepository
+    @Binds abstract fun extensionRepos(impl: ExtensionRepoRepositoryImpl): ExtensionRepoRepository
+    @Binds abstract fun visualPresets(impl: VisualPresetRepositoryImpl): VisualPresetRepository
+    @Binds abstract fun globalTagBlacklist(impl: GlobalTagBlacklistRepositoryImpl): GlobalTagBlacklistRepository
+}

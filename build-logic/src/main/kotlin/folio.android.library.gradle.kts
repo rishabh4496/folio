@@ -26,6 +26,10 @@ android {
     lint {
         abortOnError = true
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 kotlin {

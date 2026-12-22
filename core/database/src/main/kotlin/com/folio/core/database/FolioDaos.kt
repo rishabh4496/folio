@@ -1,0 +1,134 @@
+package com.folio.core.database
+
+import androidx.paging.PagingSource
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MediaDao {
+    @Query("SELECT * FROM media ORDER BY title COLLATE NOCASE")
+    fun pagingLibrary(): PagingSource<Int, MediaEntity>
+
+    @Query("SELECT * FROM media WHERE favorite = 1 ORDER BY title COLLATE NOCASE")
+    fun pagingFavorites(): PagingSource<Int, MediaEntity>
+
+    @Query("SELECT media.* FROM media JOIN media_fts ON media.id = media_fts.rowid WHERE media_fts MATCH :query ORDER BY media.title COLLATE NOCASE")
+    fun search(query: String): PagingSource<Int, MediaEntity>
+
+    @Query("SELECT * FROM media WHERE id = :id")
+    fun observe(id: Long): Flow<MediaEntity?>
+
+    @Query("SELECT * FROM media WHERE id = :id")
+    suspend fun get(id: Long): MediaEntity?
+
+    @Insert
+    suspend fun insert(media: MediaEntity)
+
+    @Query("UPDATE media SET favorite = CASE WHEN favorite = 1 THEN 0 ELSE 1 END, favoriteModifiedAt = :modifiedAt WHERE id = :id")
+    suspend fun toggleFavorite(id: Long, modifiedAt: Long)
+
+    @Query("DELETE FROM media WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface ChapterDao {
+    @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
+    fun paging(mediaId: Long): PagingSource<Int, ChapterEntity>
+
+    @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
+    fun observe(mediaId: Long): Flow<List<ChapterEntity>>
+
+    @Query("SELECT * FROM chapters WHERE id = :id")
+    suspend fun get(id: Long): ChapterEntity?
+
+    @Upsert
+    suspend fun upsert(chapter: ChapterEntity)
+}
+
+@Dao
+interface EpisodeDao {
+    @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
+    fun paging(mediaId: Long): PagingSource<Int, EpisodeEntity>
+
+    @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
+    fun observe(mediaId: Long): Flow<List<EpisodeEntity>>
+
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    suspend fun get(id: Long): EpisodeEntity?
+
+    @Upsert
+    suspend fun upsert(episode: EpisodeEntity)
+}
+
+@Dao
+interface CategoryDao {
+    @Query("SELECT * FROM categories ORDER BY `order`, name")
+    fun observe(): Flow<List<CategoryEntity>>
+
+    @Upsert
+    suspend fun save(category: CategoryEntity)
+
+    @Query("DELETE FROM categories WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun assign(ref: MediaCategoryCrossRefEntity)
+
+    @Query("DELETE FROM media_category_cross_ref WHERE mediaId = :mediaId AND mediaType = :mediaType AND categoryId = :categoryId")
+    suspend fun unassign(mediaId: Long, mediaType: com.folio.core.domain.model.MediaType, categoryId: Long)
+}
+
+@Dao
+interface HistoryDao {
+    @Query("SELECT * FROM reading_history WHERE mediaId = :mediaId ORDER BY lastReadEpochMs DESC")
+    fun observe(mediaId: Long): Flow<List<ReadingHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun record(history: ReadingHistoryEntity)
+}
+
+@Dao
+interface TrackingDao {
+    @Query("SELECT * FROM tracking_records WHERE mediaId = :mediaId")
+    fun observe(mediaId: Long): Flow<List<TrackingRecordEntity>>
+
+    @Upsert
+    suspend fun save(record: TrackingRecordEntity)
+
+    @Query("DELETE FROM tracking_records WHERE syncId = :syncId AND libraryId = :libraryId AND mediaId = :mediaId")
+    suspend fun delete(syncId: Long, libraryId: Long, mediaId: Long)
+}
+
+@Dao
+interface ExtensionRepoDao {
+    @Query("SELECT * FROM extension_repos ORDER BY name COLLATE NOCASE")
+    fun observe(): Flow<List<ExtensionRepoEntity>>
+
+    @Upsert
+    suspend fun save(repository: ExtensionRepoEntity)
+
+    @Query("DELETE FROM extension_repos WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface VisualPresetDao {
+    @Query("SELECT * FROM source_visual_presets WHERE sourceId = :sourceId AND mediaType = :mediaType")
+    fun observe(sourceId: Long, mediaType: com.folio.core.domain.model.MediaType): Flow<SourceVisualPresetEntity?>
+
+    @Upsert
+    suspend fun save(preset: SourceVisualPresetEntity)
+}
+
+@Dao
+interface GlobalTagBlacklistDao {
+    @Query("SELECT * FROM global_tag_blacklist ORDER BY tag COLLATE NOCASE")
+    fun observe(): Flow<List<GlobalTagBlacklistEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun block(tag: GlobalTagBlacklistEntity)
+
+    @Query("DELETE FROM global_tag_blacklist WHERE tag = :tag")
+    suspend fun unblock(tag: String)
+}

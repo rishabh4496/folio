@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MediaDao {
+    @Query("SELECT * FROM media")
+    suspend fun all(): List<MediaEntity>
+
     @Query("SELECT * FROM media ORDER BY title COLLATE NOCASE")
     fun pagingLibrary(): PagingSource<Int, MediaEntity>
 
@@ -24,6 +27,9 @@ interface MediaDao {
     @Insert
     suspend fun insert(media: MediaEntity)
 
+    @Upsert
+    suspend fun upsert(media: MediaEntity)
+
     @Query("UPDATE media SET favorite = CASE WHEN favorite = 1 THEN 0 ELSE 1 END, favoriteModifiedAt = :modifiedAt WHERE id = :id")
     suspend fun toggleFavorite(id: Long, modifiedAt: Long)
 
@@ -33,6 +39,9 @@ interface MediaDao {
 
 @Dao
 interface ChapterDao {
+    @Query("SELECT * FROM chapters")
+    suspend fun all(): List<ChapterEntity>
+
     @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
     fun paging(mediaId: Long): PagingSource<Int, ChapterEntity>
 
@@ -44,10 +53,16 @@ interface ChapterDao {
 
     @Upsert
     suspend fun upsert(chapter: ChapterEntity)
+
+    @Upsert
+    suspend fun upsertAll(chapters: List<ChapterEntity>)
 }
 
 @Dao
 interface EpisodeDao {
+    @Query("SELECT * FROM episodes")
+    suspend fun all(): List<EpisodeEntity>
+
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
     fun paging(mediaId: Long): PagingSource<Int, EpisodeEntity>
 
@@ -59,10 +74,19 @@ interface EpisodeDao {
 
     @Upsert
     suspend fun upsert(episode: EpisodeEntity)
+
+    @Upsert
+    suspend fun upsertAll(episodes: List<EpisodeEntity>)
 }
 
 @Dao
 interface CategoryDao {
+    @Query("SELECT * FROM categories")
+    suspend fun all(): List<CategoryEntity>
+
+    @Query("SELECT * FROM media_category_cross_ref")
+    suspend fun allAssignments(): List<MediaCategoryCrossRefEntity>
+
     @Query("SELECT * FROM categories ORDER BY `order`, name")
     fun observe(): Flow<List<CategoryEntity>>
 
@@ -81,20 +105,32 @@ interface CategoryDao {
 
 @Dao
 interface HistoryDao {
+    @Query("SELECT * FROM reading_history")
+    suspend fun all(): List<ReadingHistoryEntity>
+
     @Query("SELECT * FROM reading_history WHERE mediaId = :mediaId ORDER BY lastReadEpochMs DESC")
     fun observe(mediaId: Long): Flow<List<ReadingHistoryEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun record(history: ReadingHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun recordAll(history: List<ReadingHistoryEntity>)
 }
 
 @Dao
 interface TrackingDao {
+    @Query("SELECT * FROM tracking_records")
+    suspend fun all(): List<TrackingRecordEntity>
+
     @Query("SELECT * FROM tracking_records WHERE mediaId = :mediaId")
     fun observe(mediaId: Long): Flow<List<TrackingRecordEntity>>
 
     @Upsert
     suspend fun save(record: TrackingRecordEntity)
+
+    @Upsert
+    suspend fun saveAll(records: List<TrackingRecordEntity>)
 
     @Query("DELETE FROM tracking_records WHERE syncId = :syncId AND libraryId = :libraryId AND mediaId = :mediaId")
     suspend fun delete(syncId: Long, libraryId: Long, mediaId: Long)

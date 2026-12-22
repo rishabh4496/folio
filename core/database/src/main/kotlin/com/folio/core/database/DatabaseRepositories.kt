@@ -40,6 +40,7 @@ private fun MediaEntity.toDomain(): MediaItem {
         id, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl, favorite,
         dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy,
         initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators,
+        backgroundUrl, seasonFlags, seasonNumber, seasonSourceOrder, fetchType, parentId,
     )
 }
 
@@ -47,6 +48,12 @@ private fun MediaItem.toEntity() = MediaEntity(
     id, mediaType, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl,
     favorite, dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy,
     initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators,
+    (this as? AnimeItem)?.backgroundUrl,
+    (this as? AnimeItem)?.seasonFlags ?: 0,
+    (this as? AnimeItem)?.seasonNumber ?: 0f,
+    (this as? AnimeItem)?.seasonSourceOrder ?: 0,
+    (this as? AnimeItem)?.fetchType ?: 0,
+    (this as? AnimeItem)?.parentId,
 )
 
 private fun ChapterEntity.toDomain() = ChapterItem(
@@ -203,7 +210,7 @@ object DatabaseModule {
     fun database(@ApplicationContext context: Context): FolioDatabase {
         val defaultRepos = DefaultExtensionRepos.read(context)
         return Room.databaseBuilder(context, FolioDatabase::class.java, "folio.db")
-            .addMigrations(FolioDatabase.migration1To2(defaultRepos))
+            .addMigrations(FolioDatabase.migration1To2(defaultRepos), FolioDatabase.migration2To3)
             .addCallback(DefaultRepoSeedCallback(defaultRepos))
             .build()
     }

@@ -14,6 +14,8 @@ data class StorageLayout(
 )
 
 class FolioStorageManager(private val context: Context) {
+    private val preferences = context.getSharedPreferences("folio_storage", Context.MODE_PRIVATE)
+
     fun createTreePickerIntent(): Intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
         Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
@@ -47,7 +49,20 @@ class FolioStorageManager(private val context: Context) {
         val autoBackup = root.directory("autobackup")
         local.emptyFile(".nomedia")
         downloads.emptyFile(".nomedia")
+        preferences.edit().putString(KEY_TREE_URI, uri.toString()).apply()
         return StorageLayout(root, local, downloads, autoBackup)
+    }
+
+    fun currentLayout(): StorageLayout? {
+        val uri = preferences.getString(KEY_TREE_URI, null)?.let(Uri::parse) ?: return null
+        return runCatching {
+            val root = UniFile.fromUri(context, uri)?.takeIf(UniFile::isDirectory) ?: return null
+            StorageLayout(root, root.directory("local"), root.directory("downloads"), root.directory("autobackup"))
+        }.getOrNull()
+    }
+
+    private companion object {
+        const val KEY_TREE_URI = "tree_uri"
     }
 }
 

@@ -21,7 +21,7 @@ import com.folio.core.domain.model.ExtensionRepo
         SourceVisualPresetEntity::class,
         GlobalTagBlacklistEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(FolioTypeConverters::class)
@@ -43,6 +43,17 @@ abstract class FolioDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE extension_repos ADD COLUMN isBuiltInDefault INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE extension_repos ADD COLUMN signingKeyFingerprint TEXT")
                 DefaultExtensionRepos.seed(db, defaultRepos)
+            }
+        }
+
+        val migration2To3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE media ADD COLUMN backgroundUrl TEXT DEFAULT NULL")
+                db.execSQL("ALTER TABLE media ADD COLUMN seasonFlags INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE media ADD COLUMN seasonNumber REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE media ADD COLUMN seasonSourceOrder INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE media ADD COLUMN fetchType INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE media ADD COLUMN parentId INTEGER DEFAULT NULL")
             }
         }
     }

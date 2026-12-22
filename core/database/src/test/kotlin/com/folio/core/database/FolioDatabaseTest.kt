@@ -45,12 +45,12 @@ class FolioDatabaseTest {
 
     @Test
     fun schemaVersionAndExpectedTablesAreExported() = runBlocking {
-        assertTrue(File("schemas/com.folio.core.database.FolioDatabase/2.json").isFile)
+        assertTrue(File("schemas/com.folio.core.database.FolioDatabase/3.json").isFile)
         val version = database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             cursor.moveToFirst()
             cursor.getInt(0)
         }
-        assertEquals(2, version)
+        assertEquals(3, version)
         val tables = database.openHelper.readableDatabase.query(
             "SELECT name FROM sqlite_master WHERE type = 'table'",
         ).use { cursor ->
@@ -138,7 +138,7 @@ class FolioDatabaseTest {
         migrated.close()
 
         val reopened = Room.databaseBuilder(context, FolioDatabase::class.java, databaseName)
-            .addMigrations(FolioDatabase.migration1To2(defaultRepos))
+            .addMigrations(FolioDatabase.migration1To2(defaultRepos), FolioDatabase.migration2To3)
             .build()
         try {
             assertFalse(reopened.extensionRepoDao().getAll().any { it.id == defaultRepos.first().id })

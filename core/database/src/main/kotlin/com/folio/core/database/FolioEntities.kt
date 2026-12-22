@@ -35,6 +35,12 @@ data class MediaEntity(
     val nextUpdate: Long,
     val contentRating: String?,
     val excludedScanlators: Set<String>,
+    @ColumnInfo(defaultValue = "NULL") val backgroundUrl: String? = null,
+    @ColumnInfo(defaultValue = "0") val seasonFlags: Int = 0,
+    @ColumnInfo(defaultValue = "0.0") val seasonNumber: Float = 0f,
+    @ColumnInfo(defaultValue = "0") val seasonSourceOrder: Long = 0,
+    @ColumnInfo(defaultValue = "0") val fetchType: Int = 0,
+    @ColumnInfo(defaultValue = "NULL") val parentId: Long? = null,
 )
 
 @Fts4(contentEntity = MediaEntity::class)

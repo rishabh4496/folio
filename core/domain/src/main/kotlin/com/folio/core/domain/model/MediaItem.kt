@@ -81,6 +81,12 @@ data class AnimeItem(
     override val nextUpdate: Long = 0,
     override val contentRating: String? = null,
     override val excludedScanlators: Set<String> = emptySet(),
+    val backgroundUrl: String? = null,
+    val seasonFlags: Int = 0,
+    val seasonNumber: Float = 0f,
+    val seasonSourceOrder: Long = 0,
+    val fetchType: Int = 0,
+    val parentId: Long? = null,
 ) : MediaItem {
     override val mediaType = MediaType.ANIME
 }

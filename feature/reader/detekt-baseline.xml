@@ -1,0 +1,66 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:FolioSuperResEngine.kt:FolioSuperResEngine.Companion$sourceWidth &lt;= 0 || sourceHeight &lt;= 0 || outputWidth &lt;= 0 || outputHeight &lt;= 0</ID>
+    <ID>ComplexCondition:ReaderAiModelManager.kt:ReaderAiModelManager$paramFile.parentFile != modelDirectory || paramFile.name != expectedParamFile.name || binFile.parentFile != modelDirectory || binFile.name != expectedBinFile.name</ID>
+    <ID>ComplexCondition:ReaderAiModelManager.kt:ReaderAiModelManager$rootDirectory == null || (!rootDirectory.exists() &amp;&amp; !rootDirectory.mkdirs()) || !rootDirectory.isDirectory</ID>
+    <ID>CyclomaticComplexMethod:FolioReaderScreen.kt:@Composable fun FolioReaderScreen</ID>
+    <ID>CyclomaticComplexMethod:FolioReaderScreen.kt:@Composable private fun FolioReaderSettingsSheet</ID>
+    <ID>CyclomaticComplexMethod:FolioReaderScreen.kt:@Composable private fun ReaderPageCanvas</ID>
+    <ID>CyclomaticComplexMethod:FolioReaderScreen.kt:@Composable private fun ReaderViewport</ID>
+    <ID>CyclomaticComplexMethod:ReaderAiModelManager.kt:ReaderAiModelManager$suspend fun install: ReaderModelStatus</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable fun FolioReaderScreen</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun &lt;T&gt; ReaderPillRow</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun DefaultFolioReaderPage</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun FolioReaderSettingsSheet</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderActionButton</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderPageCanvas</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderPagePlaceholder</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderSettingSwitch</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderSlider</ID>
+    <ID>FunctionNaming:FolioReaderScreen.kt:@Composable private fun ReaderViewport</ID>
+    <ID>LongMethod:FolioReaderScreen.kt:@Composable fun FolioReaderScreen</ID>
+    <ID>LongMethod:FolioReaderScreen.kt:@Composable private fun FolioReaderSettingsSheet</ID>
+    <ID>LongMethod:FolioReaderScreen.kt:@Composable private fun ReaderPageCanvas</ID>
+    <ID>LongMethod:FolioReaderScreen.kt:@Composable private fun ReaderViewport</ID>
+    <ID>LoopWithTooManyJumpStatements:ReaderAiModelManager.kt:ReaderAiModelManager$while</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:0.12f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:0.5f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:1.2f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:16L</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:2.5f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:240f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:300</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:60f</ID>
+    <ID>MagicNumber:FolioReaderScreen.kt:8f</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine$0xff</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine$16</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine$24</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine$3</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine$8</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine.Companion$3L</ID>
+    <ID>MagicNumber:FolioSuperResEngine.kt:FolioSuperResEngine.Companion$4L</ID>
+    <ID>MagicNumber:ReaderAiModelManager.kt:0xff</ID>
+    <ID>MagicNumber:ReaderAiModelManager.kt:16</ID>
+    <ID>MatchingDeclarationName:ReaderCasModifier.kt:ReaderCasShaderContract</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:Text("FOLIO READER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:Text(page.label, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:if (onFindRequested == null) "Find unavailable: this reader has no text search provider" else "Find in reader"</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:pageContent</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:val listState = rememberLazyListState(initialFirstVisibleItemIndex = targetPage.coerceInPageIndex(pages.size))</ID>
+    <ID>MaxLineLength:FolioReaderScreen.kt:visualPreset = if (it) FolioReaderVisualPreset.E_INK else FolioReaderVisualPreset.AUTO_HARDWARE_BOOST</ID>
+    <ID>MaxLineLength:FolioSuperResEngine.kt:FolioSuperResEngine$val expectedSize = Math.multiplyExact(Math.multiplyExact(outputWidth, outputHeight), RGBA_BYTES_PER_PIXEL)</ID>
+    <ID>MaxLineLength:FolioSuperResEngine.kt:FolioSuperResEngine$val outputHeight = runCatching { Math.multiplyExact(source.height, scale) }.getOrNull() ?: return@withContext null</ID>
+    <ID>MaxLineLength:FolioSuperResEngine.kt:FolioSuperResEngine$val outputWidth = runCatching { Math.multiplyExact(source.width, scale) }.getOrNull() ?: return@withContext null</ID>
+    <ID>MaxLineLength:FolioSuperResEngine.kt:FolioSuperResEngine.Companion$fun</ID>
+    <ID>MaxLineLength:FolioSuperResEngineTest.kt:FolioSuperResEngineTest$FolioSuperResEngine.estimatePeakBytes(sourceWidth = 10, sourceHeight = 10, outputWidth = 40, outputHeight = 40)</ID>
+    <ID>MaxLineLength:FolioSuperResEngineTest.kt:FolioSuperResEngineTest$assertEquals(Long.MAX_VALUE, FolioSuperResEngine.estimatePeakBytes(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE))</ID>
+    <ID>MaxLineLength:ReaderAiModelManager.kt:ReaderAiModelManager$if</ID>
+    <ID>ReturnCount:ReaderAiModelManager.kt:ReaderAiModelManager$private fun resolveValidated: ReaderModelStatus</ID>
+    <ID>ReturnCount:ReaderAiModelManager.kt:ReaderAiModelManager$private fun validateRequest: ValidatedRequest?</ID>
+    <ID>ReturnCount:ReaderAiModelTransformation.kt:ReaderAiModelTransformation$override suspend fun transform: Bitmap</ID>
+    <ID>ReturnCount:ReaderMemoryBudget.kt:ReaderDecodeBudget$@Synchronized fun retain: Boolean</ID>
+    <ID>TooManyFunctions:FolioReaderScreen.kt:com.folio.feature.reader.FolioReaderScreen.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>

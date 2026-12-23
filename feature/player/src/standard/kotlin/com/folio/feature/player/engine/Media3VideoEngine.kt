@@ -3,7 +3,6 @@ package com.folio.feature.player.engine
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
@@ -17,6 +16,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.ExperimentalApi
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.Call
 
 /** Media3 implementation using the application's shared OkHttp call factory. */
+@androidx.annotation.OptIn(UnstableApi::class, ExperimentalApi::class)
 class Media3VideoEngine(
     context: Context,
     callFactory: Call.Factory,
@@ -303,11 +305,7 @@ class Media3VideoEngine(
     private fun startMediaSessionService() {
         if (serviceStarted) return
         val intent = Intent(appContext, FolioMediaSessionService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            appContext.startForegroundService(intent)
-        } else {
-            appContext.startService(intent)
-        }
+        appContext.startForegroundService(intent)
         serviceStarted = true
     }
 
@@ -341,6 +339,7 @@ private fun VideoTrackType.toMedia3TrackType(): Int =
         VideoTrackType.OTHER -> C.TRACK_TYPE_UNKNOWN
     }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 private fun Tracks.toVideoTrackInfo(): List<VideoTrackInfo> =
     groups.flatMapIndexed { groupIndex, group ->
         val type =

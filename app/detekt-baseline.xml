@@ -1,0 +1,64 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:FolioQuickResumeWidget.kt:FolioWidgetResumeStore$id != Long.MIN_VALUE &amp;&amp; title != null &amp;&amp; unit != null &amp;&amp; type != null</ID>
+    <ID>CyclomaticComplexMethod:FolioNavigation.kt:@Suppress("DEPRECATION") @Composable fun FolioNavigation</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt:MainActivity$fun downloadMedia</ID>
+    <ID>FunctionNaming:FolioLibraryDemoScreen.kt:@Composable fun FolioLibraryDemoScreen</ID>
+    <ID>FunctionNaming:FolioLibraryDemoScreen.kt:@Composable private fun ContinueReadingCard</ID>
+    <ID>FunctionNaming:FolioLibraryDemoScreen.kt:@Composable private fun ShelfTitleCard</ID>
+    <ID>FunctionNaming:FolioNavigation.kt:@Composable private fun FloatingGlassNavigationBar</ID>
+    <ID>FunctionNaming:FolioNavigation.kt:@Composable private fun PlaceholderDestination</ID>
+    <ID>FunctionNaming:FolioNavigation.kt:@OptIn(androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi::class) @Composable private fun AdaptiveListDetailDestination</ID>
+    <ID>FunctionNaming:FolioNavigation.kt:@Suppress("DEPRECATION") @Composable fun FolioNavigation</ID>
+    <ID>LongMethod:FolioLibraryDemoScreen.kt:@Composable fun FolioLibraryDemoScreen</ID>
+    <ID>LongMethod:FolioNavigation.kt:@Suppress("DEPRECATION") @Composable fun FolioNavigation</ID>
+    <ID>LongMethod:MainActivity.kt:MainActivity$fun downloadMedia</ID>
+    <ID>LoopWithTooManyJumpStatements:FolioQuickResumeWidget.kt:while</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:0.68f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.012f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.08f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.26f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.58f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.72f</ID>
+    <ID>MagicNumber:FolioLibraryDemoScreen.kt:FolioCoverPainter$0.83f</ID>
+    <ID>MagicNumber:FolioNavigation.kt:0.5f</ID>
+    <ID>MagicNumber:FolioNavigation.kt:0.96f</ID>
+    <ID>MagicNumber:FolioQuickResumeWidget.kt:8</ID>
+    <ID>MagicNumber:FolioQuickResumeWidget.kt:FolioQuickResumeWidget$0xFF10151F</ID>
+    <ID>MagicNumber:FolioQuickResumeWidget.kt:FolioQuickResumeWidget$0xFF9EBAFF</ID>
+    <ID>MagicNumber:FolioQuickResumeWidget.kt:FolioQuickResumeWidget$0xFFB4BAC6</ID>
+    <ID>MagicNumber:MainActivity.kt:MainActivity$0xff</ID>
+    <ID>MagicNumber:MainActivity.kt:MainActivity$1024</ID>
+    <ID>MagicNumber:MainActivity.kt:MainActivity$128L</ID>
+    <ID>MagicNumber:MainActivity.kt:MainActivity$8</ID>
+    <ID>MatchingDeclarationName:FolioNavigation.kt:FolioDestination : NavKey</ID>
+    <ID>MaxLineLength:FolioLibraryDemoScreen.kt:"${visibleTitles.size} ${if (visibleTitles.size == 1) "title" else "titles"} ready for later"</ID>
+    <ID>MaxLineLength:FolioLibraryDemoScreen.kt:filter = if (filter == "All") "Favorites" else if (filter == "Favorites") "Downloaded" else "All"</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:"${history.mediaType.name.lowercase()} · unit ${history.chapterOrEpisodeId}"</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:SeriesDetailScreen(mediaId = mediaId, onBack = onBack, onDownload = activity::downloadMedia)</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:extensionError = if (extensionRefresh.errors.isEmpty()) null else "One or more extension stores could not be loaded."</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:libraryRepository.observeMedia(mediaId).first()?.let(activity::downloadMedia)</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:onUninstallExtension = { listing -&gt; activity.requestExtensionUninstall(listing.packageName) }</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:repositoriesByUrl[candidate.repositoryUrl]?.let { repository -&gt; activity.installExtension(candidate, repository, update = false) }</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:repositoriesByUrl[candidate.repositoryUrl]?.let { repository -&gt; activity.installExtension(candidate, repository, update = true) }</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:runCatching { builtInParserRegistry.setEnabled(origin.removePrefix("kotatsu:"), enabled) }</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:searchResults</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:val</ID>
+    <ID>MaxLineLength:FolioNavigation.kt:val extensionCandidateByPackage = remember(extensionCandidates) { extensionCandidates.associateBy(ExtensionCandidate::packageName) }</ID>
+    <ID>MaxLineLength:FolioQuickResumeWidget.kt:FolioQuickResumeWidget$bytes?.takeIf { it.isNotEmpty() &amp;&amp; it.size &lt;= MAX_SOURCE_BYTES }?.let { FolioWidgetBitmap.decode(it, maxBytes) }</ID>
+    <ID>MaxLineLength:FolioQuickResumeWidget.kt:FolioQuickResumeWidget$setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$.</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$check(body.contentLength() in -1L..MAX_EXTENSION_APK_BYTES) { "Extension APK exceeds the 128 MiB limit." }</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$if</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$if (queued == 0) "No downloadable chapters or direct video streams were found." else "Queued $queued downloads."</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$onSyncRepositories = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() }</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$private</ID>
+    <ID>MaxLineLength:MainActivity.kt:MainActivity$requireNotNull(contentResolver.openInputStream(uri)) { "Unable to open parser plugin." }</ID>
+    <ID>NestedBlockDepth:MainActivity.kt:MainActivity$private fun downloadExtensionApk: File</ID>
+    <ID>ReturnCount:FolioQuickResumeWidget.kt:FolioWidgetBitmap$fun decode: Bitmap?</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt:MainActivity$error: Exception</ID>
+    <ID>TooManyFunctions:MainActivity.kt:MainActivity : FragmentActivity</ID>
+  </CurrentIssues>
+</SmellBaseline>

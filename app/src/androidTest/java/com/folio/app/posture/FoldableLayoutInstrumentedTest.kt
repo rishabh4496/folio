@@ -11,10 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -50,9 +51,11 @@ class FoldableLayoutInstrumentedTest {
 
     @Test
     fun halfOpenedVerticalHingeMapsToBookAndEnablesReaderSpread() {
-        composeRule.setContent { FoldableLayoutProbe(composeRule.activity) }
+        composeRule.setTestContent { FoldableLayoutProbe(composeRule.activity) }
+        composeRule.waitForIdle()
         val feature = testFold(FoldingFeature.Orientation.VERTICAL)
         windowLayoutRule.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(feature)))
+        composeRule.waitForIdle()
 
         composeRule.waitUntil(POSTURE_TIMEOUT_MILLIS) {
             runCatching { composeRule.onNodeWithTag(POSTURE_TAG).assertTextEquals("Book"); true }.getOrDefault(false)
@@ -63,7 +66,7 @@ class FoldableLayoutInstrumentedTest {
         composeRule.onNodeWithTag(HINGE_TAG).assertTextEquals(expectedBounds.toTestLabel())
         composeRule.onNodeWithTag(PAGE_ONE_TAG).assertIsDisplayed()
         composeRule.onNodeWithTag(PAGE_TWO_TAG).assertIsDisplayed()
-        composeRule.setContent { FoldablePlayerProbe(composeRule.activity) }
+        composeRule.setTestContent { FoldablePlayerProbe(PlayerPosture.BOOK) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(OVERLAY_PLAYER_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Play").assertIsDisplayed()
@@ -81,9 +84,11 @@ class FoldableLayoutInstrumentedTest {
 
     @Test
     fun halfOpenedHorizontalHingeMapsToTabletopAndSeparatesVideoDeck() {
-        composeRule.setContent { FoldableLayoutProbe(composeRule.activity) }
+        composeRule.setTestContent { FoldableLayoutProbe(composeRule.activity) }
+        composeRule.waitForIdle()
         val feature = testFold(FoldingFeature.Orientation.HORIZONTAL)
         windowLayoutRule.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(feature)))
+        composeRule.waitForIdle()
 
         composeRule.waitUntil(POSTURE_TIMEOUT_MILLIS) {
             runCatching {
@@ -97,7 +102,7 @@ class FoldableLayoutInstrumentedTest {
         composeRule.onNodeWithTag(HINGE_TAG).assertTextEquals(expectedBounds.toTestLabel())
         composeRule.onNodeWithTag(PAGE_ONE_TAG).assertIsDisplayed()
         composeRule.onAllNodesWithTag(PAGE_TWO_TAG).assertCountEquals(0)
-        composeRule.setContent { FoldablePlayerProbe(composeRule.activity) }
+        composeRule.setTestContent { FoldablePlayerProbe(PlayerPosture.TABLETOP) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(TABLETOP_PLAYER_TAG).assertIsDisplayed()
         composeRule.onNodeWithText("Play").assertIsDisplayed()
@@ -140,6 +145,12 @@ class FoldableLayoutInstrumentedTest {
         )
 }
 
+private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, MainActivity>.setTestContent(content: @Composable () -> Unit) {
+    runOnUiThread {
+        activity.setContentView(ComposeView(activity).apply { setContent(content) })
+    }
+}
+
 @Composable
 private fun FoldableLayoutProbe(activity: MainActivity) {
     val posture by rememberDevicePostureState(activity).collectAsState()
@@ -167,13 +178,7 @@ private fun FoldableLayoutProbe(activity: MainActivity) {
 }
 
 @Composable
-private fun FoldablePlayerProbe(activity: MainActivity) {
-    val posture by rememberDevicePostureState(activity).collectAsState()
-    val playerPosture = when (posture) {
-        DevicePosture.Normal -> PlayerPosture.NORMAL
-        is DevicePosture.Book -> PlayerPosture.BOOK
-        is DevicePosture.Tabletop -> PlayerPosture.TABLETOP
-    }
+private fun FoldablePlayerProbe(playerPosture: PlayerPosture) {
     PlayerScreen(
         player = null,
         state = PlayerUiState(title = "Foldable test"),

@@ -1,0 +1,286 @@
+name: Signed Android release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing release tag to build and publish (for example, v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify tagged source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform and build tools
+        run: sdkmanager --install 'platforms;android-37' 'build-tools;36.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Validate release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_TAG" != v* ]] || ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo 'Release tag must be a valid v-prefixed Git tag.' >&2
+            exit 1
+          fi
+          git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"
+
+      - name: Compile, test, lint, and check formatting
+        run: >-
+          ./gradlew --no-daemon --continue
+          :app:compileStandardDebugKotlin
+          :app:compileProMpvDebugKotlin
+          testDebugUnitTest
+          check
+          spotlessCheck
+          lintDebug
+          :app:testStandardDebugScreenshotTestDefaultTestSuite
+
+  build:
+    name: Build and audit signed APKs
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK platform and build tools
+        run: sdkmanager --install 'platforms;android-37' 'build-tools;36.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Require tagged commit to be reachable from main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_TAG" != v* ]] || ! git check-ref-format "refs/tags/$RELEASE_TAG"; then
+            echo 'Release tag must be a valid v-prefixed Git tag.' >&2
+            exit 1
+          fi
+          git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "refs/tags/$RELEASE_TAG^{commit}" FETCH_HEAD; then
+            echo 'Refusing to sign a tag whose commit is not reachable from main.' >&2
+            exit 1
+          fi
+
+      - name: Validate release signing secrets
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              printf '%s is required for signed releases.\n' "$name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Decode release keystore into runner temp
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_FILE: ${{ runner.temp }}/folio-release.keystore
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            echo 'ANDROID_KEYSTORE_BASE64 is required for signed releases.' >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+
+      - name: Build signed standard release
+        shell: bash
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/folio-release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew --no-daemon --no-build-cache :app:assembleStandardRelease
+
+      - name: Verify signatures, 16 KB alignment, and calculate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$sdk_root" ]]; then
+            echo 'Android SDK root is unavailable.' >&2
+            exit 1
+          fi
+          build_tools="$sdk_root/build-tools/36.0.0"
+          apksigner="$build_tools/apksigner"
+          zipalign="$build_tools/zipalign"
+          test -x "$apksigner"
+          test -x "$zipalign"
+
+          mapfile -d '' apks < <(
+            find app/build/outputs/apk/standard/release -type f -name 'folio-v*.apk' -print0
+          )
+          version="${RELEASE_TAG#v}"
+          expected_apks=(
+            "folio-v${version}-armeabi-v7a.apk"
+            "folio-v${version}-arm64-v8a.apk"
+            "folio-v${version}-x86_64.apk"
+            "folio-v${version}-universal.apk"
+          )
+          if (( ${#apks[@]} != ${#expected_apks[@]} )); then
+            printf 'Expected exactly %s release APKs, found %s.\n' \
+              "${#expected_apks[@]}" "${#apks[@]}" >&2
+            exit 1
+          fi
+          for name in "${expected_apks[@]}"; do
+            if [[ ! -f "app/build/outputs/apk/standard/release/$name" ]]; then
+              echo "Required release APK is missing: $name" >&2
+              exit 1
+            fi
+          done
+
+          assets="$RUNNER_TEMP/folio-release-assets"
+          mkdir -p "$assets"
+          for apk in "${apks[@]}"; do
+            if [[ "$apk" == *unsigned*.apk ]]; then
+              echo "Unsigned APK found: $apk" >&2
+              exit 1
+            fi
+            "$apksigner" verify --verbose "$apk"
+            "$zipalign" -c -P 16 -v 4 "$apk"
+            cp "$apk" "$assets/$(basename "$apk")"
+          done
+
+          python3 - "$assets" <<'PY'
+          import pathlib
+          import re
+          import subprocess
+          import sys
+          import tempfile
+          import zipfile
+
+          assets = pathlib.Path(sys.argv[1])
+          apks = sorted(assets.glob('*.apk'))
+          native_count = 0
+          failures = []
+
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  for entry in archive.infolist():
+                      if not entry.filename.startswith('lib/') or not entry.filename.endswith('.so'):
+                          continue
+                      native_count += 1
+                      with tempfile.NamedTemporaryFile(suffix='.so') as extracted:
+                          extracted.write(archive.read(entry))
+                          extracted.flush()
+                          result = subprocess.run(
+                              ['readelf', '-lW', extracted.name],
+                              check=True,
+                              capture_output=True,
+                              text=True,
+                          )
+                      loads = [line.split() for line in result.stdout.splitlines()
+                               if line.lstrip().startswith('LOAD ')]
+                      if not loads:
+                          failures.append(f'{apk.name}:{entry.filename}: no PT_LOAD segments found')
+                          continue
+                      for load in loads:
+                          match = re.fullmatch(r'0x[0-9a-fA-F]+', load[-1])
+                          if match is None or int(load[-1], 16) < 0x4000:
+                              failures.append(
+                                  f'{apk.name}:{entry.filename}: PT_LOAD alignment {load[-1]} is below 0x4000'
+                              )
+
+          if native_count == 0:
+              print('No native shared libraries are packaged; ELF alignment check is vacuous.')
+          else:
+              print(f'Checked 16 KB ELF PT_LOAD alignment for {native_count} native libraries.')
+          if failures:
+              print('\n'.join(failures), file=sys.stderr)
+              sys.exit(1)
+          PY
+
+          (
+            cd "$assets"
+            sha256sum ./*.apk > SHA256SUMS.txt
+          )
+
+      - name: Upload signed APKs and checksums
+        uses: actions/upload-artifact@v7
+        with:
+          name: folio-signed-release
+          path: ${{ runner.temp }}/folio-release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove ephemeral keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/folio-release.keystore"
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download audited release assets
+        uses: actions/download-artifact@v7
+        with:
+          name: folio-signed-release
+          path: release-assets
+
+      - name: Publish release and attach APK checksums
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true

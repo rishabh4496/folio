@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:LibraryScreens.kt:categoryMediaIds?.contains(unit.mediaId) != false &amp;&amp; (query.isBlank() || unit.name.contains(query, true) || unit.mediaId.toString().contains(query))</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreens.kt:@Composable fun SeriesDetailScreen</ID>
+    <ID>CyclomaticComplexMethod:LibraryScreens.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun LibraryScreen</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:LibraryScreens.kt:LibraryViewModel$(query, filter, categoryId, trackedMediaIds)</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable fun HistoryScreen</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable fun SeriesDetailScreen</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable fun UpdatesScreen</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable private fun ReadingUnitRow</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable private fun UnreadLibraryPane</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable private fun UnreadLibraryRow</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@Composable private fun UpdateRow</ID>
+    <ID>FunctionNaming:LibraryScreens.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun LibraryScreen</ID>
+    <ID>LongMethod:LibraryScreens.kt:@Composable fun HistoryScreen</ID>
+    <ID>LongMethod:LibraryScreens.kt:@Composable fun SeriesDetailScreen</ID>
+    <ID>LongMethod:LibraryScreens.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun LibraryScreen</ID>
+    <ID>MagicNumber:LibraryScreens.kt:0.7f</ID>
+    <ID>MagicNumber:LibraryScreens.kt:1.3f</ID>
+    <ID>MagicNumber:LibraryScreens.kt:124</ID>
+    <ID>MagicNumber:LibraryScreens.kt:196</ID>
+    <ID>MagicNumber:LibraryScreens.kt:3</ID>
+    <ID>MagicNumber:LibraryScreens.kt:60_000</ID>
+    <ID>MaxLineLength:LibraryFilterSortTest.kt:LibraryFilterSortTest$assertEquals(mapOf(com.folio.core.domain.model.MediaType.MANGA to listOf(manga.id), com.folio.core.domain.model.MediaType.ANIME to listOf(anime.id)), mediaIdsByType(listOf(manga, anime)))</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Button(enabled = onReadOrWatch != null, onClick = { onReadOrWatch?.invoke(item) }) { Text(if (item.mediaType == MediaType.MANGA) "Read" else "Watch") }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:FilterChip(selected = categoryId == null, onClick = { viewModel.setCategory(null) }, label = { Text("All categories") })</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:FolioMediaScopePill("Anime", showAnime, modifier = Modifier.heightIn(min = 48.dp), onClick = { showAnime = true })</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:FolioMediaScopePill("Manga", !showAnime, modifier = Modifier.heightIn(min = 48.dp), onClick = { showAnime = false })</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Icon(Icons.Filled.Favorite, contentDescription = "Toggle favorite", tint = if (media?.favorite == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:LibraryViewModel$page.filter { item -&gt; item.id in mediaIds &amp;&amp; filterMedia(listOf(item), filter, trackedMediaIds).isNotEmpty() }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Text("${item.mediaType.name.lowercase()} · ${item.readDurationMs / 60_000} min", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Text(if (unit.read || (unit is EpisodeItem &amp;&amp; unit.seen)) "Read" else "Unread", style = MaterialTheme.typography.labelSmall)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Text(it, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:Text(item.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:TextButton(enabled = onDownload != null, onClick = { onDownload?.invoke(selected.value.toList()) }) { Text("Download") }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:TextButton(enabled = onMigrate != null, onClick = { onMigrate?.invoke(selected.value.toList()) }) { Text("Migrate") }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:TextButton(enabled = onResume != null, onClick = { onResume?.invoke(item) }) { Text("Resume") }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:TextButton(onClick = { viewModel.toggleFavorite(mediaId) }) { Text(if (item.favorite) "Favorited" else "Favorite") }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:fun</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:if (query.isBlank()) "Your recently read chapters and episodes will appear here." else "Try a series or chapter ID."</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:item { Text("Unread chapters", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:item { Text("Unseen episodes", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:item(key = "header-$date") { Text(date, modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall) }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } }</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:selected.value = if (isSelected) selected.value - item.id else selected.value + item.id</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:selectedMedia.value = if (isSelected) selectedMedia.value - item.id else selectedMedia.value + (item.id to item)</ID>
+    <ID>MaxLineLength:LibraryScreens.kt:val metadata = listOfNotNull(unit.scanlator, unit.chapterNumber.takeIf { it &gt;= 0f }?.let { "#${it}" }).joinToString(" · ")</ID>
+    <ID>TooManyFunctions:LibraryScreens.kt:com.folio.feature.library.LibraryScreens.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>

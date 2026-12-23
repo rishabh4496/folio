@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.media3.cast.CastPlayer
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
@@ -153,12 +154,13 @@ data class PlayerCallbacks(
 )
 
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 fun PlayerScreen(
     player: Player?,
     state: PlayerUiState,
     callbacks: PlayerCallbacks,
-    posture: PlayerPosture = PlayerPosture.NORMAL,
     modifier: Modifier = Modifier,
+    posture: PlayerPosture = PlayerPosture.NORMAL,
     castPlayer: CastPlayer? = null,
 ) {
     val isEInk = LocalEInkMode.current
@@ -515,6 +517,7 @@ private fun CenterControls(
 }
 
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 private fun PlayerControlDeck(
     state: PlayerUiState,
     callbacks: PlayerCallbacks,
@@ -587,6 +590,7 @@ private fun PlayerControlDeck(
 
 /** Invokes the app-provided route-picker hook when a Cast player/context is available. */
 @Composable
+@androidx.annotation.OptIn(UnstableApi::class)
 fun FolioCastButton(
     castPlayer: CastPlayer?,
     modifier: Modifier = Modifier,

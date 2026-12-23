@@ -1,0 +1,25 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:NetworkStack.kt:PersistentCookieJar$(hostOnly &amp;&amp; url.host != domain) || (!hostOnly &amp;&amp; url.host != domain &amp;&amp; !url.host.endsWith(".$domain"))</ID>
+    <ID>MagicNumber:NetworkStack.kt:CloudflareBypassInterceptor$403</ID>
+    <ID>MagicNumber:NetworkStack.kt:CloudflareBypassInterceptor$503</ID>
+    <ID>MaxLineLength:AndroidWebViewChallengeSolver.kt:AndroidWebViewChallengeSolver$dialog.setContentView(webView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))</ID>
+    <ID>MaxLineLength:AndroidWebViewChallengeSolver.kt:AndroidWebViewChallengeSolver$val activity = activityProvider.current.get()?.takeUnless { it.isFinishing || it.isDestroyed } ?: return emptyList()</ID>
+    <ID>MaxLineLength:AndroidWebViewChallengeSolver.kt:AndroidWebViewChallengeSolver.&lt;no name provided&gt;$val needsInteraction = "turnstile" in body || "cf-chl-widget" in body || "verify you are human" in body</ID>
+    <ID>MaxLineLength:NetworkInterceptorsTest.kt:NetworkInterceptorsTest$assertTrue(List(4) { server.takeRequest() }.any { "cf_clearance=solved" in it.getHeader("Cookie").orEmpty() })</ID>
+    <ID>MaxLineLength:NetworkInterceptorsTest.kt:NetworkInterceptorsTest$repeat(2) { server.enqueue(MockResponse().setResponseCode(503).addHeader("cf-mitigated", "challenge").setBody("challenge")) }</ID>
+    <ID>MaxLineLength:NetworkInterceptorsTest.kt:NetworkInterceptorsTest$val first = async(Dispatchers.IO) { client.newCall(okhttp3.Request.Builder().url(server.url("/one")).build()).execute().use { it.body.string() } }</ID>
+    <ID>MaxLineLength:NetworkInterceptorsTest.kt:NetworkInterceptorsTest$val second = async(Dispatchers.IO) { client.newCall(okhttp3.Request.Builder().url(server.url("/two")).build()).execute().use { it.body.string() } }</ID>
+    <ID>MaxLineLength:NetworkStack.kt:PersistentCookieJar$if</ID>
+    <ID>MaxLineLength:NetworkStack.kt:RateLimitInterceptor$bucket.tokens = (bucket.tokens + (now - bucket.lastRefillNanos) / 1_000_000_000.0 * requestsPerSecond).coerceAtMost(burst.toDouble())</ID>
+    <ID>MaxLineLength:NetworkStack.kt:RateLimitInterceptor$val</ID>
+    <ID>MaxLineLength:NetworkStack.kt:SensitiveHeaderRedactingLogger.Companion$setOf("authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key", "x-auth-token", "x-access-token")</ID>
+    <ID>MaxLineLength:NetworkStack.kt:UserAgentInterceptor$val request = if (original.header("User-Agent") == null) original.newBuilder().header("User-Agent", config.userAgent).build() else original</ID>
+    <ID>ReturnCount:AndroidWebViewChallengeSolver.kt:AndroidWebViewChallengeSolver$override suspend fun solve: List&lt;Cookie&gt;</ID>
+    <ID>ReturnCount:NetworkStack.kt:CloudflareBypassInterceptor$override fun intercept: Response</ID>
+    <ID>ReturnCount:NetworkStack.kt:CloudflareBypassInterceptor$private fun Response.isCloudflareChallenge: Boolean</ID>
+    <ID>TooGenericExceptionCaught:NetworkStack.kt:CloudflareBypassInterceptor$error: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

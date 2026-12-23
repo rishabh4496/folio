@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission
+        android:name="com.folio.permission.BENCHMARK_FIXTURE"
+        android:protectionLevel="signature" />
+
+    <application>
+        <provider
+            android:name="com.folio.app.benchmark.BenchmarkFixtureProvider"
+            android:authorities="com.folio.benchmarkfixture"
+            android:exported="true"
+            android:permission="com.folio.permission.BENCHMARK_FIXTURE" />
+    </application>
+</manifest>

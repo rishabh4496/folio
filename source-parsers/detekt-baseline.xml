@@ -1,0 +1,28 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:BuiltInParserRegistry.kt:FolioMangaLoaderContext$5_000</ID>
+    <ID>MagicNumber:BuiltInParserRegistry.kt:ParserMangaSourceAdapter$30</ID>
+    <ID>MagicNumber:BuiltInParserRegistry.kt:SourceIdMapper$0xff</ID>
+    <ID>MagicNumber:BuiltInParserRegistry.kt:SourceIdMapper$8</ID>
+    <ID>MagicNumber:ParserBundles.kt:16</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:AndroidBitmapAdapter$Canvas(bitmap).drawBitmap(source, AndroidRect(src.left, src.top, src.right, src.bottom), AndroidRect(dst.left, dst.top, dst.right, dst.bottom), null)</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:BuiltInParserRegistry$val currentlyEnabled = allSources(includeAdult = true).firstOrNull { it.descriptor.origin == "kotatsu:$sourceName" }?.descriptor?.enabled == true</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:FolioMangaLoaderContext$override</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:ParserMangaSourceAdapter$SourcePage(currentParser.getPageUrl(page), page.preview, currentParser.getRequestHeaders().toMultimap().mapValues { it.value.joinToString(",") })</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:ParserMangaSourceAdapter$return detailed.chapters.orEmpty().mapIndexed { index, chapter -&gt; chapter.toDomain(item.id, descriptor.id, index) }</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:ParserSourceAccessPolicy$check(canAccess(contentRating)) { "Parser source is disabled or the item is blocked by content-rating preferences" }</ID>
+    <ID>MaxLineLength:BuiltInParserRegistry.kt:demographics = org.koitharu.kotatsu.parsers.model.Demographic.entries.filterTo(mutableSetOf()) { it.name in filters["demographics"].csv() }</ID>
+    <ID>MaxLineLength:BuiltInParserRegistryTest.kt:BuiltInParserRegistryTest$assertEquals(SourceContentRating.ADULT, sourceContentRating(org.koitharu.kotatsu.parsers.model.ContentType.HENTAI))</ID>
+    <ID>MaxLineLength:BuiltInParserRegistryTest.kt:BuiltInParserRegistryTest$assertEquals(SourceContentRating.SAFE, sourceContentRating(org.koitharu.kotatsu.parsers.model.ContentType.MANGA))</ID>
+    <ID>MaxLineLength:BuiltInParserRegistryTest.kt:BuiltInParserRegistryTest$assertEquals(SourceContentRating.SUGGESTIVE, sourceContentRating(org.koitharu.kotatsu.parsers.model.ContentType.DOUJINSHI))</ID>
+    <ID>MaxLineLength:BuiltInParserRegistryTest.kt:BuiltInParserRegistryTest$assertTrue(defaultSources.filter { it.descriptor.contentRating == SourceContentRating.ADULT }.none { it.descriptor.enabled })</ID>
+    <ID>MaxLineLength:ParserBundles.kt:ParserPluginLoader$require(artifact.canonicalFile.parentFile == pluginDirectory) { "Parser plugin is outside Folio's private directory" }</ID>
+    <ID>MaxLineLength:ParserBundles.kt:ParserPluginLoader$require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Parser plugin filename must contain its SHA-256 digest" }</ID>
+    <ID>MaxLineLength:ParserBundles.kt:ParserPluginLoader$val loader = ParserDexClassLoader(artifact.absolutePath, File(context.codeCacheDir, "parser-dex").apply { mkdirs() }.path, context.classLoader)</ID>
+    <ID>MaxLineLength:ParserPluginLoaderTest.kt:ParserPluginLoaderTest$private fun ByteArray.sha256: String</ID>
+    <ID>NestedBlockDepth:ParserBundles.kt:ParserPluginLoader$fun installVerified: File</ID>
+    <ID>TooGenericExceptionCaught:ParserBundles.kt:ParserPluginLoader$error: Exception</ID>
+  </CurrentIssues>
+</SmellBaseline>

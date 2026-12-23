@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.folio.core.designsystem.glass.folioLiquidGlass
 import com.folio.feature.reader.graphics.folioReaderCas
 import java.util.concurrent.CountDownLatch
@@ -46,7 +47,11 @@ class AgslShaderRenderTest {
     }
 
     private fun renderAndAssertVisibleColors() {
-        composeRule.setContent { ColoredShaderSurfaces() }
+        composeRule.runOnUiThread {
+            composeRule.activity.setContentView(
+                ComposeView(composeRule.activity).apply { setContent { ColoredShaderSurfaces() } },
+            )
+        }
         composeRule.waitForIdle()
 
         val bitmap = captureWindow(composeRule.activity)

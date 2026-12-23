@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.net.toUri
+import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import com.folio.feature.browse.ui.ExtensionActionState
 import com.folio.core.domain.model.ExtensionRepo
@@ -100,7 +102,7 @@ class MainActivity : FragmentActivity() {
     private val uninstallLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val packageName = pendingUninstallPackage ?: return@registerForActivityResult
         pendingUninstallPackage = null
-        if (result.resultCode == Activity.RESULT_OK) extensionVersions.edit().remove(packageName).apply()
+        if (result.resultCode == Activity.RESULT_OK) extensionVersions.edit { remove(packageName) }
         extensionActionStates = extensionActionStates - packageName
     }
 
@@ -113,6 +115,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             FolioTheme(preset = selectedTheme) {
+                ReportDrawn()
                 FolioAppLockGate {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -208,7 +211,7 @@ class MainActivity : FragmentActivity() {
             try {
                 artifact = withContext(Dispatchers.IO) { downloadExtensionApk(candidate) }
                 extensionPackageLoader.installWithPackageInstaller(artifact, repository, candidate)
-                extensionVersions.edit().putLong(candidate.packageName, candidate.versionCode).apply()
+                extensionVersions.edit { putLong(candidate.packageName, candidate.versionCode) }
                 extensionActionStates = extensionActionStates - candidate.packageName
             } catch (cancelled: CancellationException) {
                 throw cancelled

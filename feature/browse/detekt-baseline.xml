@@ -1,0 +1,34 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:BrowseScreen.kt:@Composable fun BrowseScreen</ID>
+    <ID>CyclomaticComplexMethod:BrowseScreen.kt:@Composable private fun ExtensionListingCard</ID>
+    <ID>CyclomaticComplexMethod:BrowseScreen.kt:@Composable private fun ExtensionStoresTab</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable fun BrowseScreen</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun AddRepositoryDialog</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun BuiltInSourcesTab</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun EmptyBrowseCard</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun ExtensionListingCard</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun ExtensionStoresTab</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun GlobalSearchTab</ID>
+    <ID>FunctionNaming:BrowseScreen.kt:@Composable private fun MigrationTab</ID>
+    <ID>LongMethod:BrowseScreen.kt:@Composable fun BrowseScreen</ID>
+    <ID>LongMethod:BrowseScreen.kt:@Composable private fun ExtensionStoresTab</ID>
+    <ID>MagicNumber:BrowseScreen.kt:4</ID>
+    <ID>MagicNumber:BrowseScreen.kt:5</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:Button(onClick = { showAddDialog = true }, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add repository") }</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:EmptyBrowseCard("Move a title to another source while keeping its saved progress, categories, and tracking links.")</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:ExtensionActionState.READY -&gt; if (listing.updateAvailable) "Update available" else if (listing.isInstalled) "Installed" else "Available"</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:LazyColumn</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:OutlinedButton</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:OutlinedButton(onClick = onReset, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset defaults") }</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:OutlinedTextField(url, { url = it; error = null }, label = { Text("HTTPS index URL") }, singleLine = true)</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:Text("${source.language} · ${source.mediaType.name.lowercase()} · ${source.contentRating.name.lowercase()}")</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:Text("Package install actions are handled by the app with Android system approval.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:TextButton(onClick = { onUninstall?.invoke(listing); uninstallTarget = null }, enabled = onUninstall != null) { Text("Continue") }</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:if (results.isEmpty()) item { EmptyBrowseCard("Search results from built-in, installed, and local sources appear here.") }</ID>
+    <ID>MaxLineLength:BrowseScreen.kt:val builtInSources = descriptors.filter { it.kind == SourceKind.BUILT_IN_MANGA || it.kind == SourceKind.BUILT_IN_ANIME }</ID>
+    <ID>MaxLineLength:GlobalSourceSearch.kt:GlobalSourceSearch$suspend</ID>
+  </CurrentIssues>
+</SmellBaseline>

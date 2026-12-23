@@ -344,7 +344,6 @@ fun LibraryScreen(
                         val isSelected = item.id in selected.value
                         FolioGlassCard(
                             modifier = Modifier
-                                .semantics { this.selected = isSelected }
                                 .combinedClickable(
                                     onClick = {
                                         if (selected.value.isEmpty()) onOpen?.invoke(item)
@@ -357,7 +356,8 @@ fun LibraryScreen(
                                         selected.value = selected.value + item.id
                                         selectedMedia.value = selectedMedia.value + (item.id to item)
                                     },
-                                ),
+                                )
+                                .semantics { this.selected = isSelected },
                         ) {
                             Box(Modifier.fillMaxWidth()) {
                                 FolioCoverPoster(

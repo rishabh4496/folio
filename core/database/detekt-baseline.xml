@@ -1,0 +1,71 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:DatabaseRepositories.kt:ChapterRepositoryImpl$30</ID>
+    <ID>MagicNumber:DatabaseRepositories.kt:DefaultExtensionRepos$0xff</ID>
+    <ID>MagicNumber:DatabaseRepositories.kt:DefaultExtensionRepos$8</ID>
+    <ID>MagicNumber:DatabaseRepositories.kt:EpisodeRepositoryImpl$30</ID>
+    <ID>MagicNumber:DatabaseRepositories.kt:LibraryRepositoryImpl$30</ID>
+    <ID>MatchingDeclarationName:Converters.kt:FolioTypeConverters</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:CategoryRepositoryImpl$class</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:CategoryRepositoryImpl$override fun observeCategories: Flow&lt;List&lt;Category&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:CategoryRepositoryImpl$override fun observeMediaIds: Flow&lt;Set&lt;Long&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:ChapterRepositoryImpl$override</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:DefaultExtensionRepos$"INSERT OR IGNORE INTO extension_repos (id, url, name, enabled, type, isBuiltInDefault, signingKeyFingerprint) VALUES (?, ?, ?, 1, ?, 1, ?)"</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:DefaultExtensionRepos$fun read: List&lt;ExtensionRepo&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:EpisodeRepositoryImpl$override</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:ExtensionRepoRepositoryImpl$override fun observeRepositories: Flow&lt;List&lt;ExtensionRepo&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:GlobalTagBlacklistRepositoryImpl$class</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:GlobalTagBlacklistRepositoryImpl$override fun observeTags: Flow&lt;List&lt;GlobalTagBlacklist&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:HistoryRepositoryImpl$class</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:HistoryRepositoryImpl$override fun observeHistory: Flow&lt;List&lt;ReadingHistory&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:HistoryRepositoryImpl$override fun observeRecentHistory: Flow&lt;List&lt;ReadingHistory&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:HistoryRepositoryImpl$override suspend fun remove</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:LibraryRepositoryImpl$override fun observeMedia: Flow&lt;MediaItem?&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:TrackingRepositoryImpl$class</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:TrackingRepositoryImpl$override fun observeTrackedMediaIds: Flow&lt;Set&lt;Long&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:TrackingRepositoryImpl$override fun observeTracking: Flow&lt;List&lt;TrackingRecord&gt;&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:VisualPresetRepositoryImpl$class</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:VisualPresetRepositoryImpl$override fun observePreset: Flow&lt;SourceVisualPreset?&gt;</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:private fun ReadingHistory.toEntity</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:private fun ReadingHistoryEntity.toDomain</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:private fun TrackingRecord.toEntity</ID>
+    <ID>MaxLineLength:DatabaseRepositories.kt:private fun TrackingRecordEntity.toDomain</ID>
+    <ID>MaxLineLength:FolioDaos.kt:CategoryDao$@Query("DELETE FROM media_category_cross_ref WHERE mediaId = :mediaId AND mediaType = :mediaType AND categoryId = :categoryId")</ID>
+    <ID>MaxLineLength:FolioDaos.kt:HistoryDao$@Query("DELETE FROM reading_history WHERE mediaId = :mediaId AND mediaType = :mediaType AND chapterOrEpisodeId = :unitId")</ID>
+    <ID>MaxLineLength:FolioDaos.kt:MediaDao$@Query("SELECT media.* FROM media JOIN media_fts ON media.id = media_fts.rowid WHERE media_fts MATCH :query ORDER BY media.title COLLATE NOCASE")</ID>
+    <ID>MaxLineLength:FolioDaos.kt:MediaDao$@Query("UPDATE media SET favorite = CASE WHEN favorite = 1 THEN 0 ELSE 1 END, favoriteModifiedAt = :modifiedAt WHERE id = :id")</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$"""{"repositories":[{"name":"Keiyoushi","url":"https://example.org/index.pb","type":"MANGA_MIHON"},{"name":"Yuzono Anime","url":"https://example.org/index.min.json","type":"ANIME_ANIYOMI"}]}"""</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$assertEquals(listOf(420L), database.historyDao().observeRecent().first().map(ReadingHistoryEntity::chapterOrEpisodeId))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$assertTrue(tables.containsAll(setOf("media", "media_fts", "chapters", "episodes", "categories", "media_category_cross_ref", "reading_history", "tracking_records", "extension_repos", "source_visual_presets", "global_tag_blacklist")))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.chapterDao().upsert(ChapterEntity(11, 1, MediaType.MANGA, "ch/1", "Chapter 1", "Scan", false, false, 0, 1, 2, 1f, 1, 2, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.chapterDao().upsert(ChapterEntity(410, 41, MediaType.MANGA, "ch/unread", "Unread chapter", null, false, false, 0, 1, 2, 1f, 1, 0, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.chapterDao().upsert(ChapterEntity(411, 41, MediaType.MANGA, "ch/read", "Read chapter", null, true, false, 0, 1, 2, 2f, 2, 0, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.chapterDao().upsert(ChapterEntity(710, 71, MediaType.MANGA, "chapter", "Chapter", null, true, false, 1, 0, 0, 1f, 1, 0, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.episodeDao().upsert(EpisodeEntity(21, 2, MediaType.ANIME, "ep/1", "Episode 1", null, false, false, 0, 1, 2, 1f, 1, 2, null, false, 0, 24 * 60 * 60L, false, "Pilot", null, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.episodeDao().upsert(EpisodeEntity(420, 42, MediaType.ANIME, "ep/unseen", "Unseen episode", null, false, false, 0, 3, 4, 1f, 1, 0, null, false, 0, 100, false, null, null, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.episodeDao().upsert(EpisodeEntity(720, 72, MediaType.ANIME, "episode", "Episode", null, true, false, 0, 0, 0, 1f, 1, 0, null, true, 100, 200, false, null, null, null))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.trackingDao().save(TrackingRecordEntity(1, 1, first.id, "https://tracker/1", "One", 1f, 10, 0f, 1, 0, 0))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.trackingDao().save(TrackingRecordEntity(1, 1, second.id, "https://tracker/1", "Two", 0f, 8, 0f, 1, 0, 0))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$database.trackingDao().save(TrackingRecordEntity(2, 1, first.id, "https://tracker/2", "One", 2f, 10, 0f, 1, 0, 0))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val anime = manga.copy(id = 72, mediaType = MediaType.ANIME, sourceId = 82, url = "anime/stats", genres = listOf("Sci-Fi"))</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val anime = media.copy(id = 2, mediaType = MediaType.ANIME, sourceId = 9_223_372_036_854_000_001L, url = "anime/one", title = "One Piece Anime")</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val first = MangaEntity(1, MediaType.MANGA, 7, "same", "First", null, null, null, emptyList(), 0, null, false, 0, 0, 0, 0, 0, 0, false, null, null, 0, null, emptySet())</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val first = MediaEntity(91, MediaType.MANGA, 101, "tracked/one", "One", null, null, null, emptyList(), 0, null, false, 0, 0, 0, 0, 0, 0, false, null, null, 0, null, emptySet())</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val json = """{"repositories":[{"name":"Keiyoushi","url":"https://example.org/index.pb","type":"MANGA_MIHON","signingKeyFingerprint":"${"a".repeat(64)}"},{"name":"Yuzono Anime","url":"https://example.org/index.min.json","type":"ANIME_ANIYOMI"}]}"""</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val manga = MediaEntity(41, MediaType.MANGA, 51, "manga/updates", "Updates", null, null, null, emptyList(), 0, null, true, 0, 0, 0, 0, 0, 0, true, null, null, 0, null, emptySet())</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val manga = MediaEntity(71, MediaType.MANGA, 81, "manga/stats", "Stats", null, null, null, listOf("Sci-Fi", "Drama"), 0, null, true, 0, 0, 0, 0, 0, 0, true, null, null, 0, null, emptySet())</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val media = MangaEntity(1, MediaType.MANGA, 9_223_372_036_854_000_000L, "manga/one", "One Piece", "Eiichiro", "Oda", "Pirates", listOf("Action", "Adventure"), 1, null, true, 100, 101, 102, 0, 0, 0, true, null, null, 0, null, emptySet())</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val readUpdates = database.chapterDao().pagingUnread().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val seenUpdates = database.episodeDao().pagingUnseen().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val unread = database.chapterDao().pagingUnread().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page</ID>
+    <ID>MaxLineLength:FolioDatabaseTest.kt:FolioDatabaseTest$val unseen = database.episodeDao().pagingUnseen().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page</ID>
+    <ID>TooManyFunctions:DatabaseRepositories.kt:com.folio.core.database.DatabaseRepositories.kt</ID>
+    <ID>WildcardImport:DatabaseRepositories.kt:import com.folio.core.domain.model.*</ID>
+    <ID>WildcardImport:DatabaseRepositories.kt:import com.folio.core.domain.repository.*</ID>
+    <ID>WildcardImport:FolioDaos.kt:import androidx.room.*</ID>
+    <ID>WildcardImport:FolioDatabaseTest.kt:import org.junit.Assert.*</ID>
+    <ID>WildcardImport:FolioEntities.kt:import androidx.room.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

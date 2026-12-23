@@ -1,0 +1,29 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:FolioLiquidGlass.kt:fun Modifier.folioLiquidGlass: Modifier</ID>
+    <ID>FunctionNaming:FolioComponentPreviews.kt:@Composable private fun FolioComponentGallery</ID>
+    <ID>FunctionNaming:FolioComponentPreviews.kt:@Preview(name = "Gallery • dark • 360dp", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true) @Composable private fun FolioGallery360Dark</ID>
+    <ID>FunctionNaming:FolioComponentPreviews.kt:@Preview(name = "Gallery • dark • 900dp", widthDp = 900, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true) @Composable private fun FolioGallery900Dark</ID>
+    <ID>FunctionNaming:FolioComponentPreviews.kt:@Preview(name = "Gallery • light • 360dp", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true) @Composable private fun FolioGallery360Light</ID>
+    <ID>FunctionNaming:FolioComponentPreviews.kt:@Preview(name = "Gallery • light • 900dp", widthDp = 900, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true) @Composable private fun FolioGallery900Light</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable fun FolioCoverPoster</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable fun FolioEmptyState</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable fun FolioGlassCard</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable fun FolioGlassTopBar</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable fun FolioMediaScopePill</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@Composable private fun FolioPosterBadge</ID>
+    <ID>FunctionNaming:FolioGlassComponents.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun FolioGlassBottomSheet</ID>
+    <ID>FunctionNaming:FolioTheme.kt:@Composable fun FolioTheme</ID>
+    <ID>LongMethod:FolioComponentPreviews.kt:@Composable private fun FolioComponentGallery</ID>
+    <ID>LongMethod:FolioLiquidGlass.kt:fun Modifier.folioLiquidGlass: Modifier</ID>
+    <ID>LongMethod:FolioTheme.kt:internal fun presetColorScheme: ColorScheme</ID>
+    <ID>MatchingDeclarationName:FolioLiquidGlass.kt:GlassFrameTimeController</ID>
+    <ID>MatchingDeclarationName:FolioTheme.kt:FolioThemePreset</ID>
+    <ID>MaxLineLength:FolioComponentPreviews.kt:@Preview(name = "Gallery • dark • 360dp", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)</ID>
+    <ID>MaxLineLength:FolioComponentPreviews.kt:@Preview(name = "Gallery • dark • 900dp", widthDp = 900, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)</ID>
+    <ID>MaxLineLength:FolioComponentPreviews.kt:@Preview(name = "Gallery • light • 360dp", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true)</ID>
+    <ID>MaxLineLength:FolioComponentPreviews.kt:@Preview(name = "Gallery • light • 900dp", widthDp = 900, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_NO, showBackground = true)</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,301 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:TachibkModels.kt:BackupProtoMapperImpl$wire.anikkuBackupAnime.isNotEmpty() || wire.anikkuBackupAnimeCategories.isNotEmpty() || wire.anikkuBackupAnimeSources.isNotEmpty() || wire.anikkuAnimeExtensionRepos.isNotEmpty() || wire.anikkuCustomButtons.isNotEmpty()</ID>
+    <ID>ComplexCondition:TachibkModels.kt:BackupProtoMapperImpl$wire.backupAnime.isNotEmpty() || wire.backupAnimeCategories.isNotEmpty() || wire.backupAnimeSources.isNotEmpty() || wire.backupExtensions.isNotEmpty() || wire.backupAnimeExtensionRepos.isNotEmpty()</ID>
+    <ID>CyclomaticComplexMethod:BackupMerger.kt:BackupMerger$fun merge: FolioBackup</ID>
+    <ID>CyclomaticComplexMethod:KotatsuBackupCodec.kt:KotatsuBackupCodec$fun read: KotatsuBackupImport</ID>
+    <ID>CyclomaticComplexMethod:KotatsuBackupCodec.kt:KotatsuBackupCodec$fun write</ID>
+    <ID>CyclomaticComplexMethod:TachibkModels.kt:BackupProtoMapperImpl$fun decode: FolioBackup</ID>
+    <ID>CyclomaticComplexMethod:TachibkModels.kt:BackupProtoMapperImpl$override fun messages: Sequence&lt;BackupProtoMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:TachibkModels.kt:BackupProtoMapperImpl$override fun read: FolioBackup</ID>
+    <ID>CyclomaticComplexMethod:TachibkModels.kt:BackupProtoMapperImpl$private fun resolveKind: TachibkKindGuard</ID>
+    <ID>CyclomaticComplexMethod:WebDavBackupSync.kt:WebDavBackupSyncImpl$override suspend fun sync: WebDavSyncResult</ID>
+    <ID>LargeClass:TachibkModels.kt:BackupProtoMapperImpl : BackupProtoMapper</ID>
+    <ID>LongMethod:BackupMerger.kt:BackupMerger$fun merge: FolioBackup</ID>
+    <ID>LongMethod:BackupMergerTest.kt:BackupMergerTest$@Test fun mergesEpisodePlaybackFlagsCategoriesAndNormalizedSourceIds</ID>
+    <ID>LongMethod:BackupProtocolTest.kt:BackupProtocolTest$@OptIn(ExperimentalSerializationApi::class) @Test fun preservesMihonMangaAndChapterExtendedTagsAcrossReadAndWrite</ID>
+    <ID>LongMethod:KotatsuBackupCodec.kt:KotatsuBackupCodec$fun read: KotatsuBackupImport</ID>
+    <ID>LongMethod:KotatsuBackupCodec.kt:KotatsuBackupCodec$fun write</ID>
+    <ID>LongMethod:KotatsuBackupCodecTest.kt:KotatsuBackupCodecTest$@Test fun zipJsonRoundTripKeepsFavouritesCategoriesHistoryAndBookmarks</ID>
+    <ID>LongMethod:RoomBackupStoreTest.kt:RoomBackupStoreTest$@Test fun restorePersistsMediaChildrenAssignmentsTrackingHistoryAndAnimeMetadata</ID>
+    <ID>LongMethod:TachibkModels.kt:BackupProtoMapperImpl$override fun read: FolioBackup</ID>
+    <ID>LoopWithTooManyJumpStatements:KotatsuBackupCodec.kt:KotatsuBackupCodec$while</ID>
+    <ID>LoopWithTooManyJumpStatements:TachibkModels.kt:BackupProtoMapperImpl$while</ID>
+    <ID>MagicNumber:BackupFileValidator.kt:BackupFileValidator$0x7f</ID>
+    <ID>MagicNumber:BackupFileValidator.kt:BackupFileValidator$0x80</ID>
+    <ID>MagicNumber:BackupFileValidator.kt:BackupFileValidator$63</ID>
+    <ID>MagicNumber:BackupFileValidator.kt:BackupFileValidator$7</ID>
+    <ID>MagicNumber:FolioBackupCreator.kt:0x7f</ID>
+    <ID>MagicNumber:FolioBackupCreator.kt:0x80</ID>
+    <ID>MagicNumber:FolioBackupCreator.kt:7</ID>
+    <ID>MagicNumber:FolioBackupCreator.kt:FolioBackupCreator$3</ID>
+    <ID>MagicNumber:KotatsuBackupCodec.kt:KotatsuBackupCodec$31L</ID>
+    <ID>MagicNumber:RoomBackupStore.kt:0xff</ID>
+    <ID>MagicNumber:RoomBackupStore.kt:8</ID>
+    <ID>MagicNumber:RoomBackupStore.kt:RoomBackupStore$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:0x7f</ID>
+    <ID>MagicNumber:TachibkModels.kt:0x80</ID>
+    <ID>MagicNumber:TachibkModels.kt:0xfe</ID>
+    <ID>MagicNumber:TachibkModels.kt:63</ID>
+    <ID>MagicNumber:TachibkModels.kt:64</ID>
+    <ID>MagicNumber:TachibkModels.kt:7</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$101</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$103</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$104</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$105</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$106</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$107</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$108</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$109</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$500</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$501</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$502</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$503</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$504</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$505</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$506</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$600</ID>
+    <ID>MagicNumber:TachibkModels.kt:BackupProtoMapperImpl$610</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$101</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$103</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$104</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$105</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$106</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$107</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$108</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$109</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$110</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$111</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$112</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$113</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$114</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$115</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$116</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$117</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$118</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$119</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$120</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$121</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$122</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$123</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$124</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$125</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$126</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$127</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$13</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$16</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$17</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$18</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$500</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$502</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$503</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$504</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$505</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$506</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$507</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$6</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$7</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$8</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkAnimeWire$9</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$101</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$103</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$104</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$105</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$106</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$107</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$108</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$109</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$500</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$501</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$502</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$503</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$504</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$505</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$506</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$600</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkBackupWire$610</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkCategoryWire$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkCategoryWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$10</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$11</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$12</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$13</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$14</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$15</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$16</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$17</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$18</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$19</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$20</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$21</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$22</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$23</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$24</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$25</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$501</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$502</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$503</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$6</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$7</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$8</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkChapterWire$9</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkCustomButtonWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$10</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$11</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$12</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$13</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$16</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$501</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$502</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$503</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$6</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$7</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$8</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkEpisodeWire$9</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkExtensionRepoWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkExtensionRepoWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkExtensionRepoWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkFeedWire$9</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkHistoryWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$101</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$102</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$103</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$104</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$105</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$106</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$107</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$108</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$109</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$110</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$111</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$112</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$113</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$114</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$115</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$116</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$117</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$118</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$119</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$120</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$121</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$122</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$123</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$124</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$125</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$126</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$127</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$13</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$14</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$16</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$17</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$18</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$6</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$7</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$8</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkMangaWire$9</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkSavedSearchWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkSavedSearchWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkSourceWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$10</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$100</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$11</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$12</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$3</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$4</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$5</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$6</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$7</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$8</ID>
+    <ID>MagicNumber:TachibkModels.kt:TachibkTrackingWire$9</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:0x7f</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:0x80</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:7</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:WebDavBackupSyncImpl$3</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:WebDavBackupSyncImpl$401</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:WebDavBackupSyncImpl$403</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:WebDavBackupSyncImpl$404</ID>
+    <ID>MagicNumber:WebDavBackupSync.kt:WebDavBackupSyncImpl$405</ID>
+    <ID>MaxLineLength:BackupDocument.kt:BackupSavedSearch</ID>
+    <ID>MaxLineLength:BackupMerger.kt:BackupMerger$val categoryIdByKey = categoriesByKey.keys.withIndex().associate { (index, key) -&gt; key to index.toLong() + idOffset }</ID>
+    <ID>MaxLineLength:BackupProtocolTest.kt:BackupProtocolTest$animeExtensionStores = listOf(BackupExtensionStore("https://anime.example/repo", "Anime repo", "ANIME_ANIYOMI"))</ID>
+    <ID>MaxLineLength:BackupProtocolTest.kt:BackupProtocolTest$episodes = listOf(EpisodeItem(11, 10, "episode/one", "Episode 1", seen = true, lastSecondSeen = 55))</ID>
+    <ID>MaxLineLength:BackupProtocolTest.kt:BackupProtocolTest$val bytes = encodeRoot(backup, ExportTargetProfile.MIHON) + byteArrayOf(0xFA.toByte(), 0x3E, 0x03, 0x01, 0x02, 0x03)</ID>
+    <ID>MaxLineLength:BackupProtocolTest.kt:BackupProtocolTest$val externalLink = byteArrayOf(0x0a, 0x04, 'a'.code.toByte(), 'n'.code.toByte(), 'i'.code.toByte(), 'm'.code.toByte())</ID>
+    <ID>MaxLineLength:BackupProtocolTest.kt:BackupProtocolTest$val externalLink = byteArrayOf(0x0a, 0x04, 't'.code.toByte(), 'e'.code.toByte(), 's'.code.toByte(), 't'.code.toByte())</ID>
+    <ID>MaxLineLength:FolioBackupCreator.kt:FolioBackupCreator$if (previous != null) check(previous.renameTo(previousName)) { "Unable to preserve the previous Kotatsu backup" }</ID>
+    <ID>MaxLineLength:FolioBackupCreator.kt:FolioBackupCreator$if (previous != null) check(previous.renameTo(previousName)) { "Unable to preserve the previous backup file" }</ID>
+    <ID>MaxLineLength:FolioBackupCreatorTest.kt:FolioBackupCreatorTest$assertTrue(entries.containsAll(setOf("index", "categories", "sources", "favourites", "history", "bookmarks")))</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$BackupMedia(record.item, record.chapters.toList(), categoryIds = record.categories.toSet(), history = record.history.toList())</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$fun encode: ByteArray</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$name.isNotBlank() &amp;&amp; name != "." &amp;&amp; name != ".." &amp;&amp; '/' !in name &amp;&amp; '\\' !in name &amp;&amp; name.none { it.isISOControl() }</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$private fun JsonObject.float: Float</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$put("author", listOfNotNull(item.author, item.artist).distinct().takeIf { it.isNotEmpty() }?.joinToString(", ")?.json() ?: JsonNull)</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$put("chapter_id", chapter?.let { exportChapterId(sourceName, it) }?.json() ?: history.chapterOrEpisodeId.json())</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$record.item = record.item.copy(lastModifiedAt = maxOf(record.item.lastModifiedAt, chapter.lastModifiedAt))</ID>
+    <ID>MaxLineLength:KotatsuBackupCodec.kt:KotatsuBackupCodec$record.item = record.item.copy(lastModifiedAt = maxOf(record.item.lastModifiedAt, history.long("updated_at")))</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:AnimeItem(id, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl, favorite, dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy, initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators, backgroundUrl, seasonFlags, seasonNumber, seasonSourceOrder, fetchType, parentId)</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:MangaItem(id, sourceId, url, title, artist, author, description, genres, status, thumbnailUrl, favorite, dateAdded, favoriteModifiedAt, lastModifiedAt, viewerFlags, chapterFlags, updateStrategy, initialized, notes, memoJson, nextUpdate, contentRating, excludedScanlators)</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:RoomBackupStore$categoryIds = assignments[entity.id].orEmpty().mapTo(mutableSetOf(), MediaCategoryCrossRefEntity::categoryId)</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:RoomBackupStore$type = runCatching { ExtensionRepoType.valueOf(repository.type).name }.getOrDefault(ExtensionRepoType.CUSTOM.name)</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun ChapterEntity.toDomain</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun ChapterItem.toEntity</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun EpisodeEntity.toDomain</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun EpisodeItem.toEntity</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun ReadingHistory.toEntity</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun ReadingHistoryEntity.toDomain</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun TrackingRecord.toEntity</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun TrackingRecordEntity.toDomain</ID>
+    <ID>MaxLineLength:RoomBackupStore.kt:private fun stableId: Long</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$if</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$private fun memoBytes: ByteArray</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$private fun message</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$val animeCategoriesWire = if (lowTagAnimeLayout) wire.anikkuBackupAnimeCategories else wire.backupAnimeCategories</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$val value = ProtoBuf.encodeToByteArray(TachibkPreferenceStringWire.serializer(), TachibkPreferenceStringWire(value))</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$value.type.endsWith("BooleanPreferenceValue") -&gt; ProtoBuf.decodeFromByteArray(TachibkPreferenceBooleanWire.serializer(), value.value).value.toString()</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$value.type.endsWith("FloatPreferenceValue") -&gt; ProtoBuf.decodeFromByteArray(TachibkPreferenceFloatWire.serializer(), value.value).value.toString()</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$value.type.endsWith("IntPreferenceValue") -&gt; ProtoBuf.decodeFromByteArray(TachibkPreferenceIntWire.serializer(), value.value).value.toString()</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$value.type.endsWith("LongPreferenceValue") -&gt; ProtoBuf.decodeFromByteArray(TachibkPreferenceLongWire.serializer(), value.value).value.toString()</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMapperImpl$value.type.endsWith("StringPreferenceValue") -&gt; ProtoBuf.decodeFromByteArray(TachibkPreferenceStringWire.serializer(), value.value).value</ID>
+    <ID>MaxLineLength:TachibkModels.kt:BackupProtoMessage</ID>
+    <ID>MaxLineLength:TachibkModels.kt:if (length &lt; 0 || length &gt; MAX_NESTED_MESSAGE_BYTES) throw IOException("Unsupported protobuf message length: $length")</ID>
+    <ID>MaxLineLength:TachibkModels.kt:private val HANDLED_ROOT_FIELDS = setOf(1, 2, 3, 4, 100, 101, 103, 104, 105, 106, 107, 108, 109, 501, 502, 503, 504, 505, 506, 600, 610)</ID>
+    <ID>MaxLineLength:WebDavBackupSyncTest.kt:WebDavBackupSyncTest$assertEquals(listOf(WebDavSyncState.Validating, WebDavSyncState.Failed(WebDavSyncFailure.INVALID_ENDPOINT)), states)</ID>
+    <ID>NestedBlockDepth:BackupFileValidator.kt:BackupFileValidator$fun validate: BackupValidationResult</ID>
+    <ID>ReturnCount:BackupCreateWorker.kt:BackupCreateWorker$override suspend fun doWork: Result</ID>
+    <ID>ReturnCount:TachibkModels.kt:BackupProtoMapperImpl$private fun resolveKind: TachibkKindGuard</ID>
+    <ID>ThrowsCount:TachibkModels.kt:private fun InputStream.readLengthDelimited: ByteArray</ID>
+    <ID>ThrowsCount:TachibkModels.kt:private fun InputStream.readVarint: Long</ID>
+    <ID>ThrowsCount:TachibkModels.kt:private fun InputStream.skipGroup</ID>
+    <ID>ThrowsCount:WebDavBackupSync.kt:WebDavBackupSyncImpl$private fun download: FolioBackup?</ID>
+    <ID>ThrowsCount:WebDavBackupSync.kt:WebDavBackupSyncImpl$private fun upload</ID>
+    <ID>TooGenericExceptionCaught:BackupFileValidator.kt:BackupFileValidator$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:FolioBackupCreator.kt:FolioBackupCreator$error: Exception</ID>
+    <ID>TooManyFunctions:BackupMerger.kt:BackupMerger</ID>
+    <ID>TooManyFunctions:KotatsuBackupCodec.kt:KotatsuBackupCodec</ID>
+    <ID>TooManyFunctions:RoomBackupStore.kt:com.folio.core.backup.RoomBackupStore.kt</ID>
+    <ID>TooManyFunctions:TachibkModels.kt:BackupProtoMapperImpl : BackupProtoMapper</ID>
+    <ID>WildcardImport:BackupDocument.kt:import com.folio.core.domain.model.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

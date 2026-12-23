@@ -1,0 +1,54 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:ComicInfoParser.kt:ComicInfoParser$fun parse: ComicInfo?</ID>
+    <ID>CyclomaticComplexMethod:FolioDownloadManager.kt:FolioDownloadWorker$override suspend fun doWork: Result</ID>
+    <ID>CyclomaticComplexMethod:FolioDownloadManager.kt:FolioDownloadWorker$private suspend fun download</ID>
+    <ID>LoopWithTooManyJumpStatements:ComicInfoParser.kt:ComicInfoParser$while</ID>
+    <ID>MagicNumber:ArchiveReader.kt:0xff</ID>
+    <ID>MagicNumber:ArchiveReader.kt:16</ID>
+    <ID>MagicNumber:ArchiveReader.kt:8</ID>
+    <ID>MagicNumber:ArchiveReader.kt:ArchiveReader$10</ID>
+    <ID>MagicNumber:ArchiveReader.kt:ArchiveReader$22</ID>
+    <ID>MagicNumber:ArchiveReader.kt:BoundedRandomAccessInputStream$0xff</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:180</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:206</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:FolioDownloadManager$512</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:FolioDownloadWorker$200</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:FolioDownloadWorker$206</ID>
+    <ID>MagicNumber:FolioDownloadManager.kt:FolioDownloadWorker$299</ID>
+    <ID>MagicNumber:LocalSourceScanner.kt:LocalSourceScanner$4</ID>
+    <ID>MaxLineLength:ArchiveReader.kt:ArchiveReader$if (count == UINT16_MAX || directoryOffset == UINT32_MAX) throw IOException("Zip64 archives are unsupported")</ID>
+    <ID>MaxLineLength:ArchiveReader.kt:ArchiveReader.Companion$if (segments.any { it == ".." || it == "." }) throw SecurityException("Archive path traversal is forbidden.")</ID>
+    <ID>MaxLineLength:ArchiveReader.kt:private fun ByteArray.u16: Int</ID>
+    <ID>MaxLineLength:ComicInfoParser.kt:ComicInfoParser$private val TAGS = setOf("series", "title", "number", "summary", "writer", "penciller", "genre", "manga", "year", "publishingstatustachiyomi")</ID>
+    <ID>MaxLineLength:DownloadQueueTest.kt:DownloadQueueTest$val sourceActive = activeBySource.computeIfAbsent(sourceId) { AtomicInteger() }.incrementAndGet()</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadManager$.</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadStore$.</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadStore$preferences.getString(PREFIX + id, null)?.let { runCatching { FolioDownloadRecord.fromJson(JSONObject(it)) }.getOrNull() }</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$ForegroundInfo(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$if (!partial.renameTo(record.fileName)) throw IOException("Unable to finish the downloaded file in SAF storage.")</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$if (record.status == FolioDownloadStatus.PAUSED || record.status == FolioDownloadStatus.COMPLETED) return Result.success()</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$if (response.statusCode == 206 &amp;&amp; offset == 0L) throw IOException("Source returned a range without a resume offset.")</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$store.put(latest.copy(status = FolioDownloadStatus.QUEUED, error = "Download request failed; retrying."))</ID>
+    <ID>MaxLineLength:FolioDownloadManager.kt:FolioDownloadWorker$val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager</ID>
+    <ID>MaxLineLength:LocalDetailsJsonParser.kt:LocalDetailsJsonParser$?.</ID>
+    <ID>MaxLineLength:LocalDetailsJsonParser.kt:LocalDetailsJsonParser$private fun JsonObject.strings: List&lt;String&gt;?</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner$.</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner$ArchiveReader(file).use { reader -&gt; reader.openEntry("ComicInfo.xml")?.bufferedReader()?.use { ComicInfoParser.parse(it.readText()) } }</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner$fun</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner$root.findFile("local")?.takeIf(UniFile::isDirectory)?.let { addAll(scanManga(it, LOCAL_MANGA_SOURCE_ID, "local")) }</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner$val</ID>
+    <ID>MaxLineLength:LocalSourceScanner.kt:LocalSourceScanner.Companion$ByteBuffer.wrap(MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8)), 0, Long.SIZE_BYTES).long</ID>
+    <ID>ReturnCount:ArchiveReader.kt:BoundedRandomAccessInputStream$override fun read: Int</ID>
+    <ID>ReturnCount:FolioDownloadManager.kt:FolioDownloadWorker$override suspend fun doWork: Result</ID>
+    <ID>ReturnCount:FolioDownloadManager.kt:FolioDownloadWorker$private fun isWifiConnected: Boolean</ID>
+    <ID>ReturnCount:FolioStorageManager.kt:FolioStorageManager$fun currentLayout: StorageLayout?</ID>
+    <ID>ReturnCount:LocalSourceScanner.kt:LocalSourceScanner$fun resolveMihonDownloadPath: MihonDownloadPath?</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:ArchiveReader.kt:BoundedRandomAccessInputStream$IndexOutOfBoundsException()</ID>
+    <ID>ThrowsCount:ArchiveReader.kt:ArchiveReader$fun openEntry: InputStream</ID>
+    <ID>ThrowsCount:ArchiveReader.kt:ArchiveReader$private fun readDirectory: List&lt;ArchiveEntry&gt;</ID>
+    <ID>TooGenericExceptionCaught:ArchiveReader.kt:ArchiveReader$error: Throwable</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,36 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:Anime4KEffectPolicy.kt:Anime4KEffectPolicy$fun resolve: Anime4KEffectDecision</ID>
+    <ID>CyclomaticComplexMethod:PlayerScreen.kt:@Composable @androidx.annotation.OptIn(UnstableApi::class) fun PlayerScreen</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable @androidx.annotation.OptIn(UnstableApi::class) fun FolioCastButton</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable @androidx.annotation.OptIn(UnstableApi::class) fun PlayerScreen</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable @androidx.annotation.OptIn(UnstableApi::class) private fun PlayerControlDeck</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun CenterControls</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlaybackSpeedSelector</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlayerButton</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlayerGlassPanel</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlayerSeekBar</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlayerStatusChip</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun PlayerTopBar</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun SleepTimerSelector</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun TrackSelector</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@Composable private fun UnlockControlsPrompt</ID>
+    <ID>FunctionNaming:PlayerScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable private fun VisualTuningSheet</ID>
+    <ID>LongMethod:Anime4KEffectPolicy.kt:Anime4KEffectPolicy$fun resolve: Anime4KEffectDecision</ID>
+    <ID>LongMethod:PlayerScreen.kt:@Composable @androidx.annotation.OptIn(UnstableApi::class) fun PlayerScreen</ID>
+    <ID>MagicNumber:Anime4KEffectPolicy.kt:Anime4KEffectPolicy$3</ID>
+    <ID>MagicNumber:Anime4KGlEffect.kt:Anime4KShaderProgram$3</ID>
+    <ID>MagicNumber:Anime4KGlEffect.kt:Anime4KShaderProgram$4</ID>
+    <ID>MagicNumber:PlayerScreen.kt:0.42f</ID>
+    <ID>MagicNumber:PlayerScreen.kt:0.58f</ID>
+    <ID>MagicNumber:PlayerScreen.kt:120</ID>
+    <ID>MagicNumber:PlayerScreen.kt:160</ID>
+    <ID>MagicNumber:PlayerScreen.kt:60L</ID>
+    <ID>MaxLineLength:PlayerScreen.kt:.</ID>
+    <ID>ReturnCount:Anime4KEffectPolicy.kt:Anime4KEffectPolicy$fun resolve: Anime4KEffectDecision</ID>
+    <ID>ReturnCount:Anime4KGlEffect.kt:Anime4KShaderProgram$private fun createProgram: GlProgram</ID>
+    <ID>TooManyFunctions:PlayerScreen.kt:com.folio.feature.player.ui.PlayerScreen.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>

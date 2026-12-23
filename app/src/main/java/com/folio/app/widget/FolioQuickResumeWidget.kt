@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.os.Build
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.graphics.scale
+import androidx.core.net.toUri
 import androidx.glance.GlanceId
 import androidx.glance.ExperimentalGlanceApi
 import androidx.glance.GlanceModifier
@@ -58,13 +60,13 @@ object FolioWidgetResumeStore {
 
     fun save(context: Context, resume: FolioWidgetResume) {
         require(resume.mediaType == "manga" || resume.mediaType == "anime")
-        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-            .putLong("media_id", resume.mediaId)
-            .putString("media_title", resume.mediaTitle)
-            .putString("unit_title", resume.unitTitle)
-            .putString("media_type", resume.mediaType)
-            .putString("cover_url", resume.coverUrl)
-            .apply()
+        context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit {
+            putLong("media_id", resume.mediaId)
+            putString("media_title", resume.mediaTitle)
+            putString("unit_title", resume.unitTitle)
+            putString("media_type", resume.mediaType)
+            putString("cover_url", resume.coverUrl)
+        }
     }
 
     suspend fun publish(context: Context, resume: FolioWidgetResume) {
@@ -139,7 +141,7 @@ class FolioQuickResumeWidget : GlanceAppWidget() {
 
     private suspend fun loadCover(context: Context, url: String, maxBytes: Int): Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
-            val uri = Uri.parse(url)
+            val uri = url.toUri()
             val bytes = if (uri.scheme == "content") {
                 context.contentResolver.openInputStream(uri)?.use { stream -> stream.readBounded(MAX_SOURCE_BYTES) }
             } else if (uri.scheme == "https" || uri.scheme == "http") {
@@ -216,7 +218,7 @@ object FolioWidgetBitmap {
         val scale = sqrt(maxPixels.toDouble() / decodedPixels)
         val width = max(1, (decoded.width * scale).toInt())
         val height = max(1, (decoded.height * scale).toInt())
-        return Bitmap.createScaledBitmap(decoded, width, height, true).also {
+        return decoded.scale(width, height, filter = true).also {
             if (it !== decoded) decoded.recycle()
         }
     }

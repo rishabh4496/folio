@@ -1,0 +1,110 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:UnifiedSources.kt:SourceIdMapper$previous == null || candidate.priority &lt; previous.priority || candidate.priority == previous.priority &amp;&amp; candidate.id &lt; previous.id</ID>
+    <ID>CyclomaticComplexMethod:ExtensionRuntime.kt:ExtensionPackageLoader$fun verifyAndStore: Pair&lt;File, ExtensionOriginBinding&gt;</ID>
+    <ID>CyclomaticComplexMethod:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$fun register: DownloadPayloadResolver</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$3</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$4</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$5</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$6</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$7</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonExtension$8</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonNetworkStore$101</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonNetworkStore$102</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonNetworkStore$3</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonNetworkStore$4</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonNetworkStore$5</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonSource$3</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonSource$4</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonSource$5</ID>
+    <ID>MagicNumber:ExtensionRepoClient.kt:MihonSource$7</ID>
+    <ID>MagicNumber:ExtensionRuntime.kt:ExtensionPackageLoader$0xff</ID>
+    <ID>MagicNumber:ExtensionRuntime.kt:ExtensionPackageLoader$28</ID>
+    <ID>MagicNumber:ExtensionRuntime.kt:ExtensionPackageLoader$33</ID>
+    <ID>MagicNumber:Models.kt:Page$100</ID>
+    <ID>MagicNumber:NetworkHelper.kt:JavaScriptEngine$15_000</ID>
+    <ID>MagicNumber:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$3</ID>
+    <ID>MagicNumber:UnifiedSources.kt:0xff</ID>
+    <ID>MagicNumber:UnifiedSources.kt:8</ID>
+    <ID>MagicNumber:UnifiedSources.kt:SourceIdMapper$0xff</ID>
+    <ID>MagicNumber:UnifiedSources.kt:SourceIdMapper$8</ID>
+    <ID>MaxLineLength:ExtensionOriginPolicyTest.kt:ExtensionOriginPolicyTest$assertFalse(ExtensionOriginPolicy.canUpdate(installed, update.copy(packageName = "other.extension"), fingerprint))</ID>
+    <ID>MaxLineLength:ExtensionOriginPolicyTest.kt:ExtensionOriginPolicyTest$assertFalse(ExtensionOriginPolicy.canUpdate(installed, update.copy(repositoryUrl = "https://other.example/index.pb"), fingerprint))</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionCatalog</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$fun</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$private suspend</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$require</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$require(expected.matches(Regex("[a-fA-F0-9]{64}"))) { "Saved repository signing fingerprint must be SHA-256 hex" }</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$require(extension.packageName.isNotBlank() &amp;&amp; extension.apk.isNotBlank()) { "Invalid legacy extension record" }</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:ExtensionRepoClient$val indexUrl = metadata?.indexV2?.takeIf(String::isNotBlank)?.let { resolveUrl(metadataUrl, it) } ?: repository.url</ID>
+    <ID>MaxLineLength:ExtensionRepoClient.kt:LegacySource$private</ID>
+    <ID>MaxLineLength:ExtensionRepoClientTest.kt:ExtensionRepoClientTest$"""{"name":"Keiyoushi","index_v2":"https://example.org/index.pb","meta":{"signingKeyFingerprint":"$fingerprint"}}"""</ID>
+    <ID>MaxLineLength:ExtensionRepoClientTest.kt:ExtensionRepoClientTest$"""{"repositories":[],"parserPlugins":[{"name":"Bad","repository":"bad","releaseApi":"http://bad","mirrors":[]}]}"""</ID>
+    <ID>MaxLineLength:ExtensionRepoClientTest.kt:ExtensionRepoClientTest$"""{"repositories":[{"name":"Keiyoushi","url":"https://example.org/index.pb","type":"MANGA_MIHON"}],"parserPlugins":[{"name":"UMA","repository":"InvalidDavid/UMA","releaseApi":"https://api.github.com/repos/InvalidDavid/UMA/releases/latest","mirrors":["https://mirror.example/uma"]}]}"""</ID>
+    <ID>MaxLineLength:ExtensionRepoClientTest.kt:ExtensionRepoClientTest$val index = """[{"name":"Safe","pkg":"example.safe","apk":"safe.apk","version":"1.0","code":1,"lang":"en","nsfw":0,"sources":[{"id":9,"name":"Safe source","lang":"en","baseUrl":"https://example.org"}]}]"""</ID>
+    <ID>MaxLineLength:ExtensionRepoClientTest.kt:ExtensionRepoClientTest$val result = client.parseLegacyJson(index, "https://example.org/index.min.json", "https://example.org/index.min.json")</ID>
+    <ID>MaxLineLength:ExtensionRepoRefreshCoordinator.kt:ExtensionRepoRefreshCoordinator$mutableState.update { it.copy(errors = it.errors + (repository.id to (error.message ?: "Repository refresh failed"))) }</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionOriginPolicy$MessageDigest.isEqual(normalizedFirst.toByteArray(Charsets.US_ASCII), normalizedSecond.toByteArray(Charsets.US_ASCII))</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionOriginPolicy$fun</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$check</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$check(temporary.setReadOnly() &amp;&amp; !temporary.canWrite()) { "Unable to mark unpacked native library read-only" }</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$context.packageManager.getPackageArchiveInfo(staged.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$fun</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val directory = File(context.filesDir, "private_extensions/$packageName").apply { check(mkdirs() || isDirectory) }</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val directory = File(context.filesDir, "private_extensions/${info.packageName}").apply { check(mkdirs() || isDirectory) }</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val extensionContext = context.createPackageContext(packageName, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT &gt;= 31) PendingIntent.FLAG_MUTABLE else 0</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val signatures = if (Build.VERSION.SDK_INT &gt;= 28) info.signingInfo?.apkContentsSigners else legacySignatures(info)</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val sources = (factory as? AnimeSourceFactory)?.createSources() ?: error("Extension factory does not implement AnimeSourceFactory")</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val sources = (factory as? SourceFactory)?.createSources() ?: error("Extension factory does not implement SourceFactory")</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val stagingDirectory = File(context.filesDir, "private_extensions/.staging").apply { check(mkdirs() || isDirectory) }</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader$val target = File(directory, "${info.longVersionCodeCompat()}-${fingerprint.take(12)}-${artifactHash.take(12)}.apk")</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader.&lt;no name provided&gt;$continuation.resumeWithException(IllegalStateException("Package Installer did not provide a confirmation screen"))</ID>
+    <ID>MaxLineLength:ExtensionRuntime.kt:ExtensionPackageLoader.&lt;no name provided&gt;$finish { continuation.resumeWithException(IllegalStateException("Package Installer failed: $message")) }</ID>
+    <ID>MaxLineLength:Models.kt:Video</ID>
+    <ID>MaxLineLength:NetworkHelper.kt:JavaScriptEngine$if (continuation.isActive) continuation.resumeWithException(TimeoutException("JavaScript evaluation timed out"))</ID>
+    <ID>MaxLineLength:ParserPluginManifest.kt:DefaultRepoManifest</ID>
+    <ID>MaxLineLength:ParserPluginManifest.kt:ParserPluginManifestReader$fun read: DefaultRepoManifest</ID>
+    <ID>MaxLineLength:ParserPluginManifest.kt:ParserPluginManifestReader$it.repository.isNotBlank() &amp;&amp; it.releaseApi.startsWith("https://") &amp;&amp; it.mirrors.all { mirror -&gt; mirror.startsWith("https://") }</ID>
+    <ID>MaxLineLength:RxBridge.kt:{ if (continuation.isActive) continuation.resumeWithException(NoSuchElementException("Observable completed without a value")) }</ID>
+    <ID>MaxLineLength:Source.kt:Source$fun fetchSearchManga: Observable&lt;MangasPage&gt;</ID>
+    <ID>MaxLineLength:Source.kt:Source$suspend fun getSearchManga: MangasPage</ID>
+    <ID>MaxLineLength:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$?:</ID>
+    <ID>MaxLineLength:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$private</ID>
+    <ID>MaxLineLength:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$val stream = source.streams(media, episode).firstOrNull() ?: throw IOException("Source returned no video stream.")</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:.</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:AniyomiSourceAdapter$genre = this@toLegacy.genres.joinToString(", ")</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:AniyomiSourceAdapter$override suspend</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:MihonSourceAdapter$override suspend</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager$fun</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager$private</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalAnimeSource$override suspend</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalAnimeSource$override suspend fun details: AnimeItem</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalAnimeSource$override suspend fun episodes: List&lt;EpisodeItem&gt;</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalAnimeSource$override suspend fun streams: List&lt;EpisodeStream&gt;</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalMangaSource$override suspend</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalMangaSource$override suspend fun chapters: List&lt;ChapterItem&gt;</ID>
+    <ID>MaxLineLength:UnifiedSources.kt:UnifiedSourceManager.LocalMangaSource$override suspend fun details: MangaItem</ID>
+    <ID>ReturnCount:ExtensionRuntime.kt:ExtensionPackageLoader$fun bindingFor: ExtensionOriginBinding?</ID>
+    <ID>ReturnCount:ExtensionRuntime.kt:ExtensionRepoLinkParser$fun parse: PendingRepoLink?</ID>
+    <ID>ReturnCount:UnifiedSources.kt:UnifiedSourceManager.LocalMangaSource$override suspend fun pages: List&lt;SourcePage&gt;</ID>
+    <ID>ThrowsCount:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$fun register: DownloadPayloadResolver</ID>
+    <ID>ThrowsCount:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$private fun parseContentKey: Pair&lt;Long, Long&gt;</ID>
+    <ID>TooGenericExceptionCaught:ExtensionRepoRefreshCoordinator.kt:ExtensionRepoRefreshCoordinator$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExtensionRuntime.kt:ExtensionPackageLoader$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExtensionRuntime.kt:ExtensionPackageLoader.&lt;no name provided&gt;$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:SourceDownloadResolverRegistrar.kt:SourceDownloadResolverRegistrar$error: Throwable</ID>
+    <ID>TooManyFunctions:ExtensionRuntime.kt:ExtensionPackageLoader</ID>
+    <ID>TooManyFunctions:Source.kt:Source</ID>
+    <ID>TooManyFunctions:UnifiedSources.kt:UnifiedSourceManager</ID>
+    <ID>VariableNaming:Models.kt:SAnime$var thumbnail_url: String?</ID>
+    <ID>VariableNaming:Models.kt:SChapter$var chapter_number: Float</ID>
+    <ID>VariableNaming:Models.kt:SChapter$var date_upload: Long</ID>
+    <ID>VariableNaming:Models.kt:SEpisode$var date_upload: Long</ID>
+    <ID>VariableNaming:Models.kt:SEpisode$var episode_number: Float</ID>
+    <ID>VariableNaming:Models.kt:SEpisode$var thumbnail_url: String?</ID>
+    <ID>VariableNaming:Models.kt:SManga$var thumbnail_url: String?</ID>
+  </CurrentIssues>
+</SmellBaseline>

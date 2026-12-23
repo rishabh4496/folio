@@ -1,0 +1,14 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:DeviceHardwareProfiler.kt:private fun readGpuInformationWithEgl: GpuInformation?</ID>
+    <ID>LongMethod:HardwareGovernorTest.kt:HardwareGovernorTest$@Test fun classifierRequiresNamedGpuAndVulkanForFlagshipAndMidGpuForMidrange</ID>
+    <ID>MagicNumber:HardwareTier.kt:33</ID>
+    <ID>MagicNumber:ThermalAndBatteryGovernor.kt:100</ID>
+    <ID>MagicNumber:ThermalAndBatteryGovernor.kt:AndroidGovernorSignalsSource$100</ID>
+    <ID>MagicNumber:ThermalAndBatteryGovernor.kt:AndroidGovernorSignalsSource$100f</ID>
+    <ID>ReturnCount:DeviceHardwareProfiler.kt:private fun readGpuInformationWithEgl: GpuInformation?</ID>
+    <ID>ReturnCount:ThermalAndBatteryGovernor.kt:AndroidGovernorSignalsSource$private fun readBatteryPercent: Int?</ID>
+  </CurrentIssues>
+</SmellBaseline>

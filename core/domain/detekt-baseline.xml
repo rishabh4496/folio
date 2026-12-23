@@ -1,0 +1,21 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:DomainUseCasesTest$assertEquals(mergeChapterProgress(mergeChapterProgress(a, b), c), mergeChapterProgress(a, mergeChapterProgress(b, c)))</ID>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:DomainUseCasesTest$val chapterRepository = FakeChapterRepository(ChapterItem(1, 10, "c", "chapter", read = true, lastPageRead = 23, lastModifiedAt = 50))</ID>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:DomainUseCasesTest$val episode = useCase(EpisodeItem(2, 20, "e", "episode", lastSecondSeen = 30, totalSeconds = 90, lastModifiedAt = 70))</ID>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:DomainUseCasesTest$val episodeRepository = FakeEpisodeRepository(EpisodeItem(2, 20, "e", "episode", seen = true, lastSecondSeen = 80, totalSeconds = 100, lastModifiedAt = 50))</ID>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:FakeChapterRepository$override fun observeChapters: Flow&lt;PagingData&lt;ChapterItem&gt;&gt;</ID>
+    <ID>MaxLineLength:DomainUseCasesTest.kt:FakeEpisodeRepository$override fun observeEpisodes: Flow&lt;PagingData&lt;EpisodeItem&gt;&gt;</ID>
+    <ID>MaxLineLength:Repositories.kt:ChapterRepository$fun observeChapters: Flow&lt;PagingData&lt;ChapterItem&gt;&gt;</ID>
+    <ID>MaxLineLength:Repositories.kt:EpisodeRepository$fun observeEpisodes: Flow&lt;PagingData&lt;EpisodeItem&gt;&gt;</ID>
+    <ID>WildcardImport:DomainUseCasesTest.kt:import com.folio.core.domain.model.*</ID>
+    <ID>WildcardImport:DomainUseCasesTest.kt:import com.folio.core.domain.repository.*</ID>
+    <ID>WildcardImport:DomainUseCasesTest.kt:import com.folio.core.domain.usecase.*</ID>
+    <ID>WildcardImport:DomainUseCasesTest.kt:import org.junit.Assert.*</ID>
+    <ID>WildcardImport:LibraryUseCases.kt:import com.folio.core.domain.model.*</ID>
+    <ID>WildcardImport:LibraryUseCases.kt:import com.folio.core.domain.repository.*</ID>
+    <ID>WildcardImport:Repositories.kt:import com.folio.core.domain.model.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

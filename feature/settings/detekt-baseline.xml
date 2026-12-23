@@ -1,0 +1,59 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:SettingsScreen.kt:enabled &amp;&amp; event == Lifecycle.Event.ON_START &amp;&amp; !unlocked &amp;&amp; !promptPending</ID>
+    <ID>CyclomaticComplexMethod:SettingsScreen.kt:@Composable fun FirstRunSetupWizard</ID>
+    <ID>CyclomaticComplexMethod:SettingsScreen.kt:@Composable fun FolioAppLockGate</ID>
+    <ID>CyclomaticComplexMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>FunctionNaming:DownloadQueueSettingsCard.kt:@Composable internal fun DownloadQueueSettingsCard</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable fun FirstRunSetupWizard</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable fun FolioAppLockGate</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable private fun PreferenceSwitch</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable private fun SecureScreenEffect</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable private fun SettingSwitch</ID>
+    <ID>FunctionNaming:SettingsScreen.kt:@Composable private fun SettingsSection</ID>
+    <ID>LongMethod:DownloadQueueSettingsCard.kt:@Composable internal fun DownloadQueueSettingsCard</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable fun FirstRunSetupWizard</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable fun FolioAppLockGate</ID>
+    <ID>LongMethod:SettingsScreen.kt:@Composable fun SettingsScreen</ID>
+    <ID>MagicNumber:AppLockAuthenticatorPolicy.kt:AppLockAuthenticatorPolicy$30</ID>
+    <ID>MagicNumber:DownloadQueueSettingsCard.kt:1_000</ID>
+    <ID>MagicNumber:DownloadQueueSettingsCard.kt:1_000_000</ID>
+    <ID>MagicNumber:DownloadQueueSettingsCard.kt:1_000_000_000</ID>
+    <ID>MagicNumber:DownloadQueueSettingsCard.kt:2_000</ID>
+    <ID>MagicNumber:SettingsPreferences.kt:SecureCredentialStore$128</ID>
+    <ID>MaxLineLength:AppLockAuthenticatorPolicyTest.kt:AppLockAuthenticatorPolicyTest$assertFalse(FamilyModeAuthorizationPolicy.requiresAuthentication(currentEnabled = false, requestedEnabled = true))</ID>
+    <ID>MaxLineLength:AppLockAuthenticatorPolicyTest.kt:AppLockAuthenticatorPolicyTest$assertFalse(FamilyModeAuthorizationPolicy.requiresAuthentication(currentEnabled = true, requestedEnabled = true))</ID>
+    <ID>MaxLineLength:AppLockAuthenticatorPolicyTest.kt:AppLockAuthenticatorPolicyTest$assertTrue(FamilyModeAuthorizationPolicy.requiresAuthentication(currentEnabled = true, requestedEnabled = false))</ID>
+    <ID>MaxLineLength:DownloadQueueSettingsCard.kt:TextButton(onClick = { manager.resume(job.id); jobs = manager.jobs() }) { Text("Resume") }</ID>
+    <ID>MaxLineLength:DownloadQueueSettingsCard.kt:}</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:FolioSettingsPreferences$fun screenCaptureProtection: Boolean</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:FolioSettingsPreferences$fun setBiometricLock</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:FolioSettingsPreferences$fun setFamilyMode</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:FolioSettingsPreferences$private fun preferences</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:SecureCredentialStore$private val preferences = context.applicationContext.getSharedPreferences("folio_secure_credentials", Context.MODE_PRIVATE)</ID>
+    <ID>MaxLineLength:SettingsPreferences.kt:SecureCredentialStore$val encoded = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Column</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:OutlinedButton</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:OutlinedTextField(webDavUrl, { webDavUrl = it }, label = { Text("WebDAV URL") }, modifier = Modifier.fillMaxWidth())</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:OutlinedTextField(webDavUser, { webDavUser = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Text("Active days · ${statistics.activeDayEpochs.size} · current streak ${statistics.activeDayEpochs.currentStreak()} days")</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Text("Provider OAuth flows and progress sync workers require provider client configuration.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:Text(filter.name.lowercase().replaceFirstChar(Char::uppercase), modifier = Modifier.padding(start = 8.dp))</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(20.dp)</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:private suspend</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:private val trackerNames = listOf("AniList", "MyAnimeList", "Kitsu", "Shikimori", "MangaUpdates", "Bangumi", "MangaBaka")</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:requireNotNull(context.contentResolver.openOutputStream(uri)) { "Unable to create statistics export." }</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:val</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:val layout = requireNotNull(FolioStorageManager(context).currentLayout()) { "Choose a Folio storage folder first." }</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:var screenCaptureProtection by rememberSaveable { mutableStateOf(FolioSettingsPreferences.screenCaptureProtection(context)) }</ID>
+    <ID>MaxLineLength:SettingsScreen.kt:}</ID>
+    <ID>MaxLineLength:TrackingProgressReconciler.kt:TrackingProgressReconciler$require</ID>
+    <ID>MaxLineLength:TrackingProgressReconcilerTest.kt:TrackingProgressReconcilerTest$val result = TrackingProgressReconciler.merge(record(progress = 18f, total = 24), record(progress = 12f, total = 26))</ID>
+    <ID>TooManyFunctions:SettingsPreferences.kt:FolioSettingsPreferences</ID>
+    <ID>TooManyFunctions:SettingsScreen.kt:com.folio.feature.settings.SettingsScreen.kt</ID>
+  </CurrentIssues>
+</SmellBaseline>

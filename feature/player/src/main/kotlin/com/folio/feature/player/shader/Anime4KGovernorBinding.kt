@@ -1,5 +1,6 @@
 package com.folio.feature.player.shader
 
+import androidx.media3.common.util.UnstableApi
 import com.folio.core.hardware.EffectiveEnhancementProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ fun StateFlow<EffectiveEnhancementProfile>.anime4kDecisions(
 }.distinctUntilChanged()
 
 /** Emits a rebuilt Media3 effect, or null when the latest profile should bypass it. */
+@androidx.annotation.OptIn(UnstableApi::class)
 fun StateFlow<EffectiveEnhancementProfile>.anime4kEffects(
     requestedPreset: Anime4KPreset,
     sourceWidth: Int,
@@ -49,5 +51,6 @@ fun StateFlow<EffectiveEnhancementProfile>.anime4kEffects(
 }.distinctUntilChanged()
 
 /** Rebuilds an effect with the latest collected profile; call when the governor emits an update. */
+@androidx.annotation.OptIn(UnstableApi::class)
 fun Anime4KGlEffect.withHardwareProfile(profile: EffectiveEnhancementProfile): Anime4KGlEffect =
     Anime4KGlEffect(preset, profile, displayWidth, displayHeight)

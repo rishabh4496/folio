@@ -9,6 +9,9 @@ interface MediaDao {
     @Query("SELECT * FROM media")
     suspend fun all(): List<MediaEntity>
 
+    @Query("SELECT * FROM media")
+    fun observeAll(): Flow<List<MediaEntity>>
+
     @Query("SELECT * FROM media ORDER BY title COLLATE NOCASE")
     fun pagingLibrary(): PagingSource<Int, MediaEntity>
 
@@ -42,11 +45,20 @@ interface ChapterDao {
     @Query("SELECT * FROM chapters")
     suspend fun all(): List<ChapterEntity>
 
+    @Query("SELECT COUNT(*) FROM chapters")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
     fun paging(mediaId: Long): PagingSource<Int, ChapterEntity>
 
     @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
     fun observe(mediaId: Long): Flow<List<ChapterEntity>>
+
+    @Query("SELECT * FROM chapters WHERE read = 0 ORDER BY dateFetch DESC")
+    fun pagingUnread(): PagingSource<Int, ChapterEntity>
+
+    @Query("UPDATE chapters SET read = 1 WHERE mediaId = :mediaId")
+    suspend fun markAllRead(mediaId: Long)
 
     @Query("SELECT * FROM chapters WHERE id = :id")
     suspend fun get(id: Long): ChapterEntity?
@@ -63,11 +75,20 @@ interface EpisodeDao {
     @Query("SELECT * FROM episodes")
     suspend fun all(): List<EpisodeEntity>
 
+    @Query("SELECT COUNT(*) FROM episodes")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
     fun paging(mediaId: Long): PagingSource<Int, EpisodeEntity>
 
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
     fun observe(mediaId: Long): Flow<List<EpisodeEntity>>
+
+    @Query("SELECT * FROM episodes WHERE seen = 0 ORDER BY dateFetch DESC")
+    fun pagingUnseen(): PagingSource<Int, EpisodeEntity>
+
+    @Query("UPDATE episodes SET seen = 1, read = 1 WHERE mediaId = :mediaId")
+    suspend fun markAllSeen(mediaId: Long)
 
     @Query("SELECT * FROM episodes WHERE id = :id")
     suspend fun get(id: Long): EpisodeEntity?
@@ -90,6 +111,9 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY `order`, name")
     fun observe(): Flow<List<CategoryEntity>>
 
+    @Query("SELECT mediaId FROM media_category_cross_ref WHERE categoryId = :categoryId")
+    fun observeMediaIds(categoryId: Long): Flow<List<Long>>
+
     @Upsert
     suspend fun save(category: CategoryEntity)
 
@@ -108,11 +132,20 @@ interface HistoryDao {
     @Query("SELECT * FROM reading_history")
     suspend fun all(): List<ReadingHistoryEntity>
 
+    @Query("SELECT * FROM reading_history ORDER BY lastReadEpochMs DESC")
+    fun observeAll(): Flow<List<ReadingHistoryEntity>>
+
     @Query("SELECT * FROM reading_history WHERE mediaId = :mediaId ORDER BY lastReadEpochMs DESC")
     fun observe(mediaId: Long): Flow<List<ReadingHistoryEntity>>
 
+    @Query("SELECT * FROM reading_history ORDER BY lastReadEpochMs DESC LIMIT 500")
+    fun observeRecent(): Flow<List<ReadingHistoryEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun record(history: ReadingHistoryEntity)
+
+    @Query("DELETE FROM reading_history WHERE mediaId = :mediaId AND mediaType = :mediaType AND chapterOrEpisodeId = :unitId")
+    suspend fun remove(mediaId: Long, mediaType: com.folio.core.domain.model.MediaType, unitId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun recordAll(history: List<ReadingHistoryEntity>)
@@ -122,6 +155,9 @@ interface HistoryDao {
 interface TrackingDao {
     @Query("SELECT * FROM tracking_records")
     suspend fun all(): List<TrackingRecordEntity>
+
+    @Query("SELECT DISTINCT mediaId FROM tracking_records")
+    fun observeTrackedMediaIds(): Flow<List<Long>>
 
     @Query("SELECT * FROM tracking_records WHERE mediaId = :mediaId")
     fun observe(mediaId: Long): Flow<List<TrackingRecordEntity>>

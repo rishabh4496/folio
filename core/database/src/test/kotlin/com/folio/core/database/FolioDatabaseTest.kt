@@ -10,6 +10,8 @@ import android.content.Context
 import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.usecase.sanitizeFtsQuery
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import org.junit.After
 import org.junit.Assert.*
@@ -80,6 +82,80 @@ class FolioDatabaseTest {
         database.mediaDao().delete(2)
         assertNull(database.chapterDao().get(11))
         assertNull(database.episodeDao().get(21))
+    }
+
+    @Test
+    fun globalUnreadFeedsAndRecentHistorySupportUpdatesAndResume() = runBlocking {
+        val manga = MediaEntity(41, MediaType.MANGA, 51, "manga/updates", "Updates", null, null, null, emptyList(), 0, null, true, 0, 0, 0, 0, 0, 0, true, null, null, 0, null, emptySet())
+        val anime = manga.copy(id = 42, mediaType = MediaType.ANIME, sourceId = 52, url = "anime/updates")
+        database.mediaDao().insert(manga)
+        database.mediaDao().insert(anime)
+        database.chapterDao().upsert(ChapterEntity(410, 41, MediaType.MANGA, "ch/unread", "Unread chapter", null, false, false, 0, 1, 2, 1f, 1, 0, null))
+        database.chapterDao().upsert(ChapterEntity(411, 41, MediaType.MANGA, "ch/read", "Read chapter", null, true, false, 0, 1, 2, 2f, 2, 0, null))
+        database.episodeDao().upsert(EpisodeEntity(420, 42, MediaType.ANIME, "ep/unseen", "Unseen episode", null, false, false, 0, 3, 4, 1f, 1, 0, null, false, 0, 100, false, null, null, null))
+
+        val unread = database.chapterDao().pagingUnread().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page
+        val unseen = database.episodeDao().pagingUnseen().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page
+        assertEquals(listOf(410L), unread.data.map(ChapterEntity::id))
+        assertEquals(listOf(420L), unseen.data.map(EpisodeEntity::id))
+        database.chapterDao().markAllRead(41)
+        database.episodeDao().markAllSeen(42)
+        val readUpdates = database.chapterDao().pagingUnread().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page
+        val seenUpdates = database.episodeDao().pagingUnseen().load(PagingSource.LoadParams.Refresh(null, 10, false)) as PagingSource.LoadResult.Page
+        assertTrue(readUpdates.data.isEmpty())
+        assertTrue(seenUpdates.data.isEmpty())
+
+        val firstHistory = ReadingHistoryEntity(41, MediaType.MANGA, 410, 100, 50)
+        val secondHistory = ReadingHistoryEntity(42, MediaType.ANIME, 420, 200, 90)
+        database.historyDao().record(firstHistory)
+        database.historyDao().record(secondHistory)
+        assertEquals(2, database.historyDao().observeRecent().first().size)
+        database.historyDao().remove(41, MediaType.MANGA, 410)
+        assertEquals(listOf(420L), database.historyDao().observeRecent().first().map(ReadingHistoryEntity::chapterOrEpisodeId))
+    }
+
+    @Test
+    fun readingStatisticsStayOnDeviceAndAggregateDurationsAndGenres() = runBlocking {
+        val manga = MediaEntity(71, MediaType.MANGA, 81, "manga/stats", "Stats", null, null, null, listOf("Sci-Fi", "Drama"), 0, null, true, 0, 0, 0, 0, 0, 0, true, null, null, 0, null, emptySet())
+        val anime = manga.copy(id = 72, mediaType = MediaType.ANIME, sourceId = 82, url = "anime/stats", genres = listOf("Sci-Fi"))
+        database.mediaDao().insert(manga)
+        database.mediaDao().insert(anime)
+        database.chapterDao().upsert(ChapterEntity(710, 71, MediaType.MANGA, "chapter", "Chapter", null, true, false, 1, 0, 0, 1f, 1, 0, null))
+        database.episodeDao().upsert(EpisodeEntity(720, 72, MediaType.ANIME, "episode", "Episode", null, true, false, 0, 0, 0, 1f, 1, 0, null, true, 100, 200, false, null, null, null))
+        database.historyDao().record(ReadingHistoryEntity(71, MediaType.MANGA, 710, 100, 60_000))
+        database.historyDao().record(ReadingHistoryEntity(72, MediaType.ANIME, 720, 200, 120_000))
+
+        val stats = ReadingStatisticsRepositoryImpl(
+            database.mediaDao(),
+            database.chapterDao(),
+            database.episodeDao(),
+            database.historyDao(),
+            Dispatchers.Unconfined,
+        ).observe().first()
+
+        assertEquals(1, stats.totalChapters)
+        assertEquals(1, stats.totalEpisodes)
+        assertEquals(180_000, stats.timeSpentMs)
+        assertEquals(1, stats.activeDayEpochs.size)
+        assertEquals("Sci-Fi", stats.topGenres.first().genre)
+        assertEquals(2, stats.topGenres.first().mediaCount)
+    }
+
+    @Test
+    fun trackingRepositoryCanObserveUniqueTrackedMediaIds() = runBlocking {
+        val first = MediaEntity(91, MediaType.MANGA, 101, "tracked/one", "One", null, null, null, emptyList(), 0, null, false, 0, 0, 0, 0, 0, 0, false, null, null, 0, null, emptySet())
+        val second = first.copy(id = 92, url = "tracked/two")
+        database.mediaDao().insert(first)
+        database.mediaDao().insert(second)
+        database.trackingDao().save(TrackingRecordEntity(1, 1, first.id, "https://tracker/1", "One", 1f, 10, 0f, 1, 0, 0))
+        database.trackingDao().save(TrackingRecordEntity(2, 1, first.id, "https://tracker/2", "One", 2f, 10, 0f, 1, 0, 0))
+        database.trackingDao().save(TrackingRecordEntity(1, 1, second.id, "https://tracker/1", "Two", 0f, 8, 0f, 1, 0, 0))
+
+        assertEquals(setOf(first.id, second.id), database.trackingDao().observeTrackedMediaIds().first().toSet())
+        database.trackingDao().delete(1, 1, first.id)
+        assertEquals(setOf(first.id, second.id), database.trackingDao().observeTrackedMediaIds().first().toSet())
+        database.trackingDao().delete(2, 1, first.id)
+        assertEquals(setOf(second.id), database.trackingDao().observeTrackedMediaIds().first().toSet())
     }
 
     @Test

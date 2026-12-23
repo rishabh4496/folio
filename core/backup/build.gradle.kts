@@ -23,6 +23,7 @@ dependencies {
     implementation(libs.mihon.unifile)
     implementation(libs.okio)
     implementation(libs.kotlinx.serialization.protobuf)
+    implementation(libs.okhttp)
 
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit4)

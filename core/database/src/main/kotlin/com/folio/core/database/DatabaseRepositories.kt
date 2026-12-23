@@ -26,6 +26,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlinx.coroutines.flow.combine
 
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
@@ -114,6 +117,8 @@ class LibraryRepositoryImpl @Inject constructor(
         .flow.map { page -> page.map(MediaEntity::toDomain) }.flowOn(dispatcher)
 
     override suspend fun toggleFavorite(mediaId: Long, modifiedAt: Long) = dao.toggleFavorite(mediaId, modifiedAt)
+
+    override suspend fun remove(mediaId: Long) = dao.delete(mediaId)
 }
 
 @Singleton
@@ -124,6 +129,11 @@ class ChapterRepositoryImpl @Inject constructor(
 ) : ChapterRepository {
     override fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
         .flow.map { page -> page.map(ChapterEntity::toDomain) }.flowOn(dispatcher)
+
+    override fun observeUnread(): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.pagingUnread() }
+        .flow.map { page -> page.map(ChapterEntity::toDomain) }.flowOn(dispatcher)
+
+    override suspend fun markAllRead(mediaId: Long) = dao.markAllRead(mediaId)
 
     override suspend fun getChapter(id: Long): ChapterItem? = dao.get(id)?.toDomain()
 
@@ -143,6 +153,11 @@ class EpisodeRepositoryImpl @Inject constructor(
     override fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
         .flow.map { page -> page.map(EpisodeEntity::toDomain) }.flowOn(dispatcher)
 
+    override fun observeUnseen(): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.pagingUnseen() }
+        .flow.map { page -> page.map(EpisodeEntity::toDomain) }.flowOn(dispatcher)
+
+    override suspend fun markAllSeen(mediaId: Long) = dao.markAllSeen(mediaId)
+
     override suspend fun getEpisode(id: Long): EpisodeItem? = dao.get(id)?.toDomain()
 
     override suspend fun updateProgress(episode: EpisodeItem): EpisodeItem = database.withTransaction {
@@ -155,6 +170,7 @@ class EpisodeRepositoryImpl @Inject constructor(
 @Singleton
 class CategoryRepositoryImpl @Inject constructor(private val dao: CategoryDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : CategoryRepository {
     override fun observeCategories(): Flow<List<Category>> = dao.observe().map { rows -> rows.map(CategoryEntity::toDomain) }.flowOn(dispatcher)
+    override fun observeMediaIds(categoryId: Long): Flow<Set<Long>> = dao.observeMediaIds(categoryId).map(List<Long>::toSet).flowOn(dispatcher)
     override suspend fun save(category: Category) = dao.save(category.toEntity())
     override suspend fun delete(categoryId: Long) = dao.delete(categoryId)
     override suspend fun assign(mediaId: Long, mediaType: MediaType, categoryId: Long, assigned: Boolean) {
@@ -166,12 +182,53 @@ class CategoryRepositoryImpl @Inject constructor(private val dao: CategoryDao, @
 @Singleton
 class HistoryRepositoryImpl @Inject constructor(private val dao: HistoryDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : HistoryRepository {
     override fun observeHistory(mediaId: Long): Flow<List<ReadingHistory>> = dao.observe(mediaId).map { rows -> rows.map(ReadingHistoryEntity::toDomain) }.flowOn(dispatcher)
+    override fun observeRecentHistory(): Flow<List<ReadingHistory>> = dao.observeRecent().map { rows -> rows.map(ReadingHistoryEntity::toDomain) }.flowOn(dispatcher)
     override suspend fun record(history: ReadingHistory) = dao.record(history.toEntity())
+    override suspend fun remove(history: ReadingHistory) = dao.remove(history.mediaId, history.mediaType, history.chapterOrEpisodeId)
+}
+
+@Singleton
+class ReadingStatisticsRepositoryImpl @Inject constructor(
+    private val mediaDao: MediaDao,
+    private val chapterDao: ChapterDao,
+    private val episodeDao: EpisodeDao,
+    private val historyDao: HistoryDao,
+    @IoDispatcher private val dispatcher: CoroutineDispatcher,
+) : ReadingStatisticsRepository {
+    override fun observe(): Flow<ReadingStatistics> = combine(
+        chapterDao.observeCount(),
+        episodeDao.observeCount(),
+        historyDao.observeAll(),
+        mediaDao.observeAll(),
+    ) { chapters, episodes, historyRows, mediaRows ->
+        val history = historyRows.map(ReadingHistoryEntity::toDomain)
+        val topGenres = mediaRows.asSequence()
+            .flatMap { it.genres.asSequence() }
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() })
+            .take(8)
+            .map { GenreReadCount(it.key, it.value) }
+        ReadingStatistics(
+            totalChapters = chapters,
+            totalEpisodes = episodes,
+            timeSpentMs = history.sumOf { it.readDurationMs.coerceAtLeast(0) },
+            activeDayEpochs = history.asSequence()
+                .filter { it.lastReadEpochMs > 0 }
+                .map { Instant.ofEpochMilli(it.lastReadEpochMs).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
+                .toSet(),
+            topGenres = topGenres,
+        )
+    }.flowOn(dispatcher)
 }
 
 @Singleton
 class TrackingRepositoryImpl @Inject constructor(private val dao: TrackingDao, @IoDispatcher private val dispatcher: CoroutineDispatcher) : TrackingRepository {
     override fun observeTracking(mediaId: Long): Flow<List<TrackingRecord>> = dao.observe(mediaId).map { rows -> rows.map(TrackingRecordEntity::toDomain) }.flowOn(dispatcher)
+    override fun observeTrackedMediaIds(): Flow<Set<Long>> = dao.observeTrackedMediaIds().map { it.toSet() }.flowOn(dispatcher)
     override suspend fun save(record: TrackingRecord) = dao.save(record.toEntity())
     override suspend fun delete(syncId: Long, libraryId: Long, mediaId: Long) = dao.delete(syncId, libraryId, mediaId)
 }
@@ -273,6 +330,7 @@ abstract class RepositoryBindings {
     @Binds abstract fun episodes(impl: EpisodeRepositoryImpl): EpisodeRepository
     @Binds abstract fun categories(impl: CategoryRepositoryImpl): CategoryRepository
     @Binds abstract fun history(impl: HistoryRepositoryImpl): HistoryRepository
+    @Binds abstract fun readingStatistics(impl: ReadingStatisticsRepositoryImpl): ReadingStatisticsRepository
     @Binds abstract fun tracking(impl: TrackingRepositoryImpl): TrackingRepository
     @Binds abstract fun extensionRepos(impl: ExtensionRepoRepositoryImpl): ExtensionRepoRepository
     @Binds abstract fun visualPresets(impl: VisualPresetRepositoryImpl): VisualPresetRepository

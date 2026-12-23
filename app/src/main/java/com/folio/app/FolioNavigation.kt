@@ -1,6 +1,5 @@
 package com.folio.app
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +37,12 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -55,13 +58,39 @@ import androidx.window.core.layout.WindowSizeClass
 import com.folio.app.posture.DevicePosture
 import com.folio.app.posture.LocalDevicePosture
 import com.folio.app.posture.rememberDevicePostureState
+import com.folio.app.widget.FolioWidgetResume
+import com.folio.app.widget.FolioWidgetResumeStore
 import com.folio.core.designsystem.glass.folioLiquidGlass
 import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
 import com.folio.core.designsystem.theme.LocalEInkMode
 import com.folio.core.designsystem.theme.LocalGlassDensity
-import com.folio.feature.reader.FolioReaderPage
-import com.folio.feature.reader.FolioReaderScreen
+import com.folio.core.domain.model.MediaType
+import com.folio.core.domain.model.SourceContentRating
+import com.folio.core.domain.model.UnifiedAnimeSource
+import com.folio.core.domain.model.UnifiedMangaSource
+import com.folio.core.domain.model.UnifiedSourceDescriptor
+import com.folio.core.domain.repository.ExtensionRepoRepository
+import com.folio.core.domain.repository.LibraryRepository
+import com.folio.feature.browse.ui.BrowseExtensionListing
+import com.folio.feature.browse.ui.ExtensionActionState
+import com.folio.feature.browse.search.GlobalSearchFilters
+import com.folio.feature.browse.search.GlobalSearchHit
+import com.folio.feature.browse.search.GlobalSourceSearch
+import com.folio.source.bridge.ContentRating
+import com.folio.source.bridge.ExtensionCandidate
+import com.folio.source.bridge.ExtensionRepoRefreshState
+import com.folio.feature.browse.ui.BrowseScreen
+import com.folio.feature.library.HistoryScreen
+import com.folio.feature.library.LibraryScreen
+import com.folio.feature.library.SeriesDetailScreen
+import com.folio.feature.library.UpdatesScreen
+import com.folio.feature.settings.ContentFilter
+import com.folio.feature.settings.FolioSettingsPreferences
+import com.folio.feature.settings.SettingsScreen
+import com.folio.source.bridge.UnifiedSourceManager
+import com.folio.source.parsers.BuiltInParserRegistry
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -98,7 +127,68 @@ private val navigationItems = listOf(
 
 @Suppress("DEPRECATION")
 @Composable
-fun FolioNavigation(activity: ComponentActivity) {
+fun FolioNavigation(
+    activity: MainActivity,
+    sourceManager: UnifiedSourceManager,
+    builtInParserRegistry: BuiltInParserRegistry,
+    libraryRepository: LibraryRepository,
+    extensionRepoRepository: ExtensionRepoRepository,
+    extensionRepoRefreshState: kotlinx.coroutines.flow.StateFlow<ExtensionRepoRefreshState>,
+    onSyncRepositories: () -> Unit,
+    onImportParserPlugin: (android.net.Uri) -> Unit,
+    onCheckParserUpdates: () -> Unit = {},
+    initialMediaId: Long? = null,
+) {
+    val familyMode = FolioSettingsPreferences.familyMode(activity)
+    val allowAdult = !familyMode && FolioSettingsPreferences.contentFilter(activity) == ContentFilter.ADULT
+    val mangaSourcesFlow = remember(sourceManager, allowAdult) {
+        sourceManager.observeMangaSources(includeAdult = allowAdult)
+    }
+    val mangaSources by mangaSourcesFlow.collectAsStateWithLifecycle(initialValue = emptyList<UnifiedMangaSource>())
+    val animeSourcesFlow = remember(sourceManager) {
+        sourceManager.observeAnimeSources()
+    }
+    val animeSources by animeSourcesFlow.collectAsStateWithLifecycle(initialValue = emptyList<UnifiedAnimeSource>())
+    val visibleAnimeSources = if (familyMode) animeSources.filter { it.descriptor.contentRating != SourceContentRating.ADULT } else animeSources
+    val sourceDescriptors: List<UnifiedSourceDescriptor> = remember(mangaSources, visibleAnimeSources) {
+        (mangaSources.map { it.descriptor } + visibleAnimeSources.map { it.descriptor }).distinctBy { it.id }
+    }
+    var searchResults by remember { mutableStateOf(emptyList<GlobalSearchHit>()) }
+    val extensionRefresh by extensionRepoRefreshState.collectAsStateWithLifecycle()
+    val extensionCandidates = remember(extensionRefresh.catalogs) {
+        extensionRefresh.catalogs.values.flatMap { it.extensions }
+            .groupBy(ExtensionCandidate::packageName)
+            .values
+            .map { candidates -> candidates.maxBy(ExtensionCandidate::versionCode) }
+    }
+    val extensionCandidateByPackage = remember(extensionCandidates) { extensionCandidates.associateBy(ExtensionCandidate::packageName) }
+    val repositoriesByUrl = remember(extensionRefresh.catalogs) {
+        extensionRefresh.catalogs.values.associate { it.repository.url to it.repository }
+    }
+    val extensionListings = remember(extensionCandidates, extensionRefresh.catalogs, activity.extensionActionStates) {
+        extensionCandidates.map { candidate ->
+            val installedVersion = activity.installedExtensionVersionCode(candidate.packageName)
+            BrowseExtensionListing(
+                packageName = candidate.packageName,
+                name = candidate.name,
+                versionName = candidate.versionName,
+                versionCode = candidate.versionCode,
+                language = candidate.language,
+                contentRating = when (candidate.contentRating) {
+                    ContentRating.SAFE -> SourceContentRating.SAFE
+                    ContentRating.MIXED -> SourceContentRating.MIXED
+                    ContentRating.ADULT -> SourceContentRating.ADULT
+                },
+                sourceCount = candidate.sources.size,
+                signingFingerprint = candidate.signingKeyFingerprint,
+                isInstalled = installedVersion != null,
+                updateAvailable = installedVersion?.let { candidate.versionCode > it } == true,
+                actionState = activity.extensionActionStates[candidate.packageName] ?: ExtensionActionState.READY,
+                repositoryName = repositoriesByUrl[candidate.repositoryUrl]?.name,
+            )
+        }
+    }
+    val coroutineScope = rememberCoroutineScope()
     val posture by rememberDevicePostureState(activity).collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(FolioDestination.Library)
     val windowAdaptiveInfo = currentWindowAdaptiveInfo(supportLargeAndXLargeWidth = true)
@@ -147,25 +237,87 @@ fun FolioNavigation(activity: ComponentActivity) {
                             AdaptiveListDetailDestination(
                                 title = "Library",
                                 rows = emptyList(),
-                                listContent = { onSelect -> FolioLibraryDemoScreen(onTitleClick = onSelect) },
+                                initialSelection = initialMediaId?.toString(),
+                                listContent = { onSelect ->
+                                    LibraryScreen(onOpen = { media -> onSelect(media.id.toString()) })
+                                },
                                 detailContent = { selection, onBack ->
-                                    FolioReaderScreen(
-                                        mediaTitle = selection,
-                                        unitTitle = "Volume 4 · Chapter 42",
-                                        pages = demoReaderPages,
-                                        initialPage = 11,
-                                        onBack = onBack,
-                                    )
+                                    selection.toLongOrNull()?.let { mediaId -> SeriesDetailScreen(mediaId = mediaId, onBack = onBack) }
                                 },
                             )
                         }
-                        entry<FolioDestination.Updates> { PlaceholderDestination("Updates", "Recent source updates") }
-                        entry<FolioDestination.History> { PlaceholderDestination("History", "Recently read") }
+                        entry<FolioDestination.Updates> { UpdatesScreen() }
+                        entry<FolioDestination.History> {
+                            AdaptiveListDetailDestination(
+                                title = "History",
+                                rows = emptyList(),
+                                listContent = { onSelect ->
+                                    HistoryScreen(onResume = { history ->
+                                        coroutineScope.launch {
+                                            libraryRepository.observeMedia(history.mediaId).first()?.let { media ->
+                                                FolioWidgetResumeStore.publish(
+                                                    activity,
+                                                    FolioWidgetResume(
+                                                        media.id,
+                                                        media.title,
+                                                        "${history.mediaType.name.lowercase()} · unit ${history.chapterOrEpisodeId}",
+                                                        if (history.mediaType == MediaType.MANGA) "manga" else "anime",
+                                                        media.thumbnailUrl,
+                                                    ),
+                                                )
+                                            }
+                                            onSelect(history.mediaId.toString())
+                                        }
+                                    })
+                                },
+                                detailContent = { selection, onBack ->
+                                    selection.toLongOrNull()?.let { mediaId -> SeriesDetailScreen(mediaId = mediaId, onBack = onBack) }
+                                },
+                            )
+                        }
                         entry<FolioDestination.Discover> {
-                            AdaptiveListDetailDestination("Discover", listOf("Sources", "Popular", "Latest"))
+                            BrowseScreen(
+                                descriptors = sourceDescriptors,
+                                extensionRepoRepository = extensionRepoRepository,
+                                extensionListings = extensionListings,
+                                extensionLoading = extensionRefresh.isRefreshing,
+                                extensionError = if (extensionRefresh.errors.isEmpty()) null else "One or more extension stores could not be loaded.",
+                                searchResults = searchResults,
+                                onRefreshExtensions = onSyncRepositories,
+                                onInstallExtension = { listing ->
+                                    extensionCandidateByPackage[listing.packageName]?.let { candidate ->
+                                        repositoriesByUrl[candidate.repositoryUrl]?.let { repository -> activity.installExtension(candidate, repository, update = false) }
+                                    }
+                                },
+                                onUpdateExtension = { listing ->
+                                    extensionCandidateByPackage[listing.packageName]?.let { candidate ->
+                                        repositoriesByUrl[candidate.repositoryUrl]?.let { repository -> activity.installExtension(candidate, repository, update = true) }
+                                    }
+                                },
+                                onUninstallExtension = { listing -> activity.requestExtensionUninstall(listing.packageName) },
+                                onSourceEnabled = { sourceId, enabled ->
+                                    val origin = sourceDescriptors.firstOrNull { it.id == sourceId }?.origin.orEmpty()
+                                    if (origin.startsWith("kotatsu:")) {
+                                        runCatching { builtInParserRegistry.setEnabled(origin.removePrefix("kotatsu:"), enabled) }
+                                    }
+                                },
+                                onSearch = { query, languages, ratings ->
+                                    coroutineScope.launch {
+                                        searchResults = GlobalSourceSearch(mangaSources, visibleAnimeSources).search(
+                                            query,
+                                            GlobalSearchFilters(languages = languages, ratings = ratings),
+                                        )
+                                    }
+                                },
+                            )
                         }
                         entry<FolioDestination.Settings> {
-                            AdaptiveListDetailDestination("Settings", listOf("General", "Storage", "Backup", "Extensions"))
+                            SettingsScreen(
+                                onSyncRepositories = onSyncRepositories,
+                                onCheckParserUpdates = onCheckParserUpdates,
+                                onImportParserPlugin = onImportParserPlugin,
+                                onThemeChanged = activity::updateTheme,
+                            )
                         }
                     },
                 )
@@ -242,11 +394,15 @@ private fun FloatingGlassNavigationBar(
 private fun AdaptiveListDetailDestination(
     title: String,
     rows: List<String>,
+    initialSelection: String? = null,
     listContent: (@Composable (onSelect: (String) -> Unit) -> Unit)? = null,
     detailContent: (@Composable (selection: String, onBack: () -> Unit) -> Unit)? = null,
 ) {
     val navigator = rememberListDetailPaneScaffoldNavigator<String>()
     val coroutineScope = rememberCoroutineScope()
+    LaunchedEffect(initialSelection) {
+        initialSelection?.let { navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, it) }
+    }
     val postureLabel = when (LocalDevicePosture.current) {
         DevicePosture.Normal -> "Single screen"
         is DevicePosture.Book -> "Book posture"
@@ -301,10 +457,6 @@ private fun AdaptiveListDetailDestination(
             }
         },
     )
-}
-
-private val demoReaderPages = List(24) { index ->
-    FolioReaderPage(key = "demo-page-${index + 1}", label = "Page ${index + 1}")
 }
 
 @Composable

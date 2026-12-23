@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.androidx.material3.adaptive.navigation)
     implementation(libs.androidx.material3.adaptive.navigation.suite)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.glance.appwidget)
     implementation(libs.media3.cast)
     implementation(libs.okhttp)
     implementation(libs.hilt.android)

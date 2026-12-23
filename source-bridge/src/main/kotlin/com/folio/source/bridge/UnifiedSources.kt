@@ -197,6 +197,7 @@ class UnifiedSourceManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val builtInManga: BuiltInParserRegistry,
     private val builtInAnime: BuiltInVideoRegistry,
+    private val downloadResolvers: SourceDownloadResolverRegistrar,
 ) {
     private val scanner = LocalSourceScanner()
     private val externalManga = MutableStateFlow<List<UnifiedMangaSource>>(emptyList())
@@ -207,14 +208,22 @@ class UnifiedSourceManager @Inject constructor(
 
     fun register(source: Source) {
         val unified = MihonSourceAdapter(source)
+        registerDownloadResolver(unified)
         SourceIdMapper.register(source.name, source.language, unified.descriptor.id, source.id)
         externalManga.value = (externalManga.value.filterNot { it.descriptor.id == source.id } + unified)
     }
 
     fun register(source: AnimeSource) {
         val unified = AniyomiSourceAdapter(source)
+        registerDownloadResolver(unified)
         SourceIdMapper.register(source.name, source.language, unified.descriptor.id, source.id)
         externalAnime.value = (externalAnime.value.filterNot { it.descriptor.id == source.id } + unified)
+    }
+
+    /** Rebinds built-in source resolvers after process recreation; queued jobs contain only DB IDs. */
+    fun initializeDownloadResolvers() {
+        mangaSources().forEach(::registerDownloadResolver)
+        animeSources().forEach(::registerDownloadResolver)
     }
 
     fun scanLocal(root: UniFile) {
@@ -228,13 +237,16 @@ class UnifiedSourceManager @Inject constructor(
 
     fun observeAnimeSources(): Flow<List<UnifiedAnimeSource>> =
         combine(externalAnime, localEntries, builtInAnime.changes) { external, local, _ ->
-            builtInAnime.allSources() + external + localAnimeSources(local)
+            (builtInAnime.allSources() + external + localAnimeSources(local)).also { sources ->
+                sources.forEach(::registerDownloadResolver)
+            }
         }
 
     fun mangaSources(includeAdult: Boolean = false): List<UnifiedMangaSource> =
         builtIns(includeAdult) + externalManga.value + localMangaSources(localEntries.value)
 
-    fun animeSources(): List<UnifiedAnimeSource> = builtInAnime.allSources() + externalAnime.value + localAnimeSources(localEntries.value)
+    fun animeSources(): List<UnifiedAnimeSource> = (builtInAnime.allSources() + externalAnime.value + localAnimeSources(localEntries.value))
+        .also { sources -> sources.forEach(::registerDownloadResolver) }
 
     private fun builtIns(includeAdult: Boolean): List<UnifiedMangaSource> {
         val builtIns = builtInManga.allSources(includeAdult)
@@ -249,7 +261,16 @@ class UnifiedSourceManager @Inject constructor(
                 SourceIdMapper.register(name, source.descriptor.language, source.descriptor.id, preferKotatsu = true)
             }
         }
+        builtIns.forEach(::registerDownloadResolver)
         return builtIns
+    }
+
+    private fun registerDownloadResolver(source: UnifiedMangaSource) {
+        if (source.descriptor.id != 0L) downloadResolvers.register(source)
+    }
+
+    private fun registerDownloadResolver(source: UnifiedAnimeSource) {
+        if (source.descriptor.id != 0L) downloadResolvers.register(source)
     }
 
     private fun localMangaSources(entries: List<LocalLibraryEntry>): List<UnifiedMangaSource> = entries.filter { it.media is MangaItem }

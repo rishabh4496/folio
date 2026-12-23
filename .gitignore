@@ -9,6 +9,7 @@ keystore.properties
 *.aab
 .android/
 .gradle/
+.kotlin/
 **/build/
 **/.cxx/
 .native-cache/

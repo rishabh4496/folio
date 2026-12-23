@@ -98,6 +98,10 @@ class ParserPluginLoader @Inject constructor(
         return bundle
     }
 
+    fun loadInstalled(artifact: File) {
+        load(artifact)
+    }
+
     fun loadVideoPlugin(artifact: File, entryClassName: String): List<BuiltInVideoParser> {
         requireStoredArtifact(artifact)
         require(!artifact.canWrite()) { "Parser plugin must be read-only before loading" }

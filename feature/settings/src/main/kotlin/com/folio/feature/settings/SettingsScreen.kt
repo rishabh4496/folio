@@ -1,0 +1,721 @@
+package com.folio.feature.settings
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.net.Uri
+import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.LocalActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecureTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.ui.unit.dp
+import dagger.hilt.android.EntryPointAccessors
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.folio.core.backup.AutoBackupScheduler
+import com.folio.core.backup.BackupCreateWorker
+import com.folio.core.backup.BackupProtoMapperImpl
+import com.folio.core.backup.BackupWireKind
+import com.folio.core.backup.ExportTargetProfile
+import com.folio.core.backup.FolioBackupCreator
+import com.folio.core.backup.FolioBackupRestorer
+import com.folio.core.backup.WebDavCredentialProvider
+import com.folio.core.backup.WebDavCredentials
+import com.folio.core.backup.WebDavSyncState
+import com.folio.core.designsystem.theme.FolioThemePreset
+import com.folio.core.domain.model.ReadingStatistics
+import com.folio.core.domain.model.SourceContentRating
+import com.folio.core.storage.FolioStorageManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.URI
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val themeLabels = mapOf(
+    FolioThemePreset.OBSIDIAN_OLED to "Obsidian OLED",
+    FolioThemePreset.AURORA_LIQUID_GLASS to "Aurora Liquid Glass",
+    FolioThemePreset.CYBER_SLATE to "Cyber Slate",
+    FolioThemePreset.ARCHIVAL_SEPIA to "Archival Sepia",
+    FolioThemePreset.E_INK_MONO to "E-Ink",
+    FolioThemePreset.MATERIAL_DYNAMIC to "Material Dynamic",
+)
+
+private val sourceLanguages = listOf("en", "ja", "ko", "zh", "es", "fr", "de", "pt", "it", "ru")
+
+private val trackerNames = listOf("AniList", "MyAnimeList", "Kitsu", "Shikimori", "MangaUpdates", "Bangumi", "MangaBaka")
+
+@Composable
+fun FirstRunSetupWizard(
+    onComplete: () -> Unit,
+    onSkip: () -> Unit,
+    onSyncStores: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val services = remember(context) { settingsServices(context) }
+    val scope = rememberCoroutineScope()
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTheme by remember { mutableStateOf(FolioSettingsPreferences.theme(context)) }
+    var languages by remember { mutableStateOf(FolioSettingsPreferences.languages(context).ifEmpty { setOf("en") }) }
+    var contentFilter by remember { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
+    var useGitHubMirror by remember { mutableStateOf(FolioSettingsPreferences.useGitHubMirror(context)) }
+    var syncStatus by remember { mutableStateOf("") }
+    var importStatus by remember { mutableStateOf("") }
+    val importPicker = rememberBackupPicker { uri ->
+        scope.launch { importStatus = restoreBackup(context, services, uri) }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Welcome to Folio · ${page + 1}/3") }) },
+    ) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (page) {
+                0 -> {
+                    Text("Choose your reading atmosphere", style = MaterialTheme.typography.headlineSmall)
+                    themeLabels.forEach { (theme, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = selectedTheme == theme, onClick = {
+                                selectedTheme = theme
+                                FolioSettingsPreferences.setTheme(context, theme)
+                            })
+                            Text(label)
+                        }
+                    }
+                }
+                1 -> {
+                    Text("Sources for you", style = MaterialTheme.typography.headlineSmall)
+                    Text("Choose preferred source languages and the maximum content rating.")
+                    sourceLanguages.forEach { language ->
+                        val selected = language in languages
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = selected, onCheckedChange = { enabled ->
+                                languages = if (enabled) languages + language else languages - language
+                            })
+                            Text(language.uppercase())
+                        }
+                    }
+                    Text("Content filter", style = MaterialTheme.typography.titleMedium)
+                    ContentFilter.entries.forEach { filter ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = contentFilter == filter, onClick = { contentFilter = filter })
+                            Text(filter.name.lowercase().replaceFirstChar(Char::uppercase))
+                        }
+                    }
+                    Text("Built-in manga parsers are included. Keiyoushi and Yuzono stores are seeded locally.")
+                }
+                else -> {
+                    Text("Bring your library with you", style = MaterialTheme.typography.headlineSmall)
+                    Text("Sync the built-in extension stores now, or import an existing backup.")
+                    Button(onClick = {
+                        scope.launch {
+                            syncStatus = "Refreshing Keiyoushi and Yuzono…"
+                            runCatching {
+                                services.extensionRepos().resetDefaults()
+                                onSyncStores()
+                            }.onSuccess { syncStatus = "Store sync finished. Open Discover to browse available extensions." }
+                                .onFailure { syncStatus = it.message ?: "Store sync failed." }
+                        }
+                    }) { Text("Sync Keiyoushi + Yuzono") }
+                    SettingSwitch("Use GitHub mirror", useGitHubMirror, { useGitHubMirror = it })
+                    OutlinedButton(onClick = { importPicker.launch(arrayOf("application/octet-stream", "application/zip")) }) {
+                        Text("Import Existing Backup")
+                    }
+                    if (syncStatus.isNotBlank()) Text(syncStatus)
+                    if (importStatus.isNotBlank()) Text(importStatus)
+                    Text("Setup can be skipped. You can change these choices later in Settings.")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = {
+                    finishSetup(context, selectedTheme, languages, contentFilter, useGitHubMirror)
+                    onSkip()
+                }) { Text("Skip") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (page > 0) OutlinedButton(onClick = { page-- }) { Text("Back") }
+                    Button(onClick = {
+                        if (page < 2) {
+                            if (page == 1 && languages.isEmpty()) return@Button
+                            page++
+                        } else {
+                            finishSetup(context, selectedTheme, languages, contentFilter, useGitHubMirror)
+                            onComplete()
+                        }
+                    }) { Text(if (page == 2) "Finish" else "Continue") }
+                }
+            }
+        }
+    }
+}
+
+private fun finishSetup(
+    context: Context,
+    theme: FolioThemePreset,
+    languages: Set<String>,
+    filter: ContentFilter,
+    useGitHubMirror: Boolean,
+) {
+    FolioSettingsPreferences.setTheme(context, theme)
+    FolioSettingsPreferences.setUseGitHubMirror(context, useGitHubMirror)
+    FolioSettingsPreferences.finishSetup(context, languages.ifEmpty { setOf("en") }, filter)
+}
+
+@Composable
+fun SettingsScreen(
+    onSyncRepositories: () -> Unit = {},
+    onCheckParserUpdates: () -> Unit = {},
+    onImportParserPlugin: (Uri) -> Unit = {},
+    onThemeChanged: (FolioThemePreset) -> Unit = {},
+) {
+    val context = LocalContext.current
+    val services = remember(context) { settingsServices(context) }
+    val secureCredentials = remember(context) { SecureCredentialStore(context) }
+    val scope = rememberCoroutineScope()
+    val repos by services.extensionRepos().observeRepositories().collectAsState(initial = emptyList())
+    val statistics by services.readingStatisticsRepository().observe().collectAsState(
+        initial = ReadingStatistics(0, 0, 0, emptySet(), emptyList()),
+    )
+    var theme by remember { mutableStateOf(FolioSettingsPreferences.theme(context)) }
+    var incognito by remember { mutableStateOf(FolioSettingsPreferences.incognito(context)) }
+    var familyMode by remember { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
+    var screenCaptureProtection by remember { mutableStateOf(FolioSettingsPreferences.screenCaptureProtection(context)) }
+    var biometricLock by remember { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
+    var status by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf(ExportTargetProfile.FOLIO_UNIVERSAL) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var webDavUrl by rememberSaveable {
+        mutableStateOf(runCatching { secureCredentials.read("webdav.url") }.getOrNull().orEmpty())
+    }
+    var webDavUser by rememberSaveable {
+        mutableStateOf(runCatching { secureCredentials.read("webdav.username") }.getOrNull().orEmpty())
+    }
+    val webDavPassword = remember { TextFieldState() }
+    var trackerPrompt by remember { mutableStateOf<String?>(null) }
+    val pluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            onImportParserPlugin(uri)
+            status = "Parser plugin import handed to the app parser service."
+        }
+    }
+    val backupPicker = rememberBackupPicker { uri ->
+        scope.launch { status = restoreBackup(context, services, uri) }
+    }
+    val statisticsPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val json = statistics.toPrivacySafeJson().toString(2)
+                    requireNotNull(context.contentResolver.openOutputStream(uri)) { "Unable to create statistics export." }
+                        .bufferedWriter().use { it.write(json) }
+                }.onSuccess { status = "Statistics exported without account credentials or preferences." }
+                    .onFailure { status = it.message ?: "Statistics export failed." }
+            }
+        }
+    }
+
+    SecureScreenEffect(screenCaptureProtection)
+    Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SettingsSection("Appearance") {
+                themeLabels.forEach { (preset, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = theme == preset, onClick = {
+                            theme = preset
+                            FolioSettingsPreferences.setTheme(context, preset)
+                            onThemeChanged(preset)
+                        })
+                        Text(label)
+                    }
+                }
+            }
+            SettingsSection("Privacy & security") {
+                PreferenceSwitch("Incognito mode", incognito, {
+                    incognito = it
+                    FolioSettingsPreferences.setIncognito(context, it)
+                }, "Keeps new reading activity out of history while enabled.")
+                PreferenceSwitch("Family mode", familyMode, {
+                    familyMode = it
+                    FolioSettingsPreferences.setFamilyMode(context, it)
+                }, "Hides adult sources and categories in feature screens.")
+                PreferenceSwitch("Protect screenshots", screenCaptureProtection, {
+                    screenCaptureProtection = it
+                    FolioSettingsPreferences.setScreenCaptureProtection(context, it)
+                }, "Applies FLAG_SECURE to this activity while enabled.")
+                val biometricAvailable = remember(context) {
+                    BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) ==
+                        BiometricManager.BIOMETRIC_SUCCESS
+                }
+                PreferenceSwitch("Biometric / PIN app lock", biometricLock, {
+                    if (!it || biometricAvailable) {
+                        biometricLock = it
+                        FolioSettingsPreferences.setBiometricLock(context, it)
+                    } else {
+                        status = "No strong biometric or device PIN is enrolled."
+                    }
+                }, if (biometricAvailable) "Saved for host activity enforcement." else "Enroll a biometric or device PIN first.")
+            }
+            SettingsSection("Backup & sync") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Backup format", modifier = Modifier.weight(1f))
+                    Box {
+                        OutlinedButton(onClick = { menuExpanded = true }) { Text(target.displayName()) }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            ExportTargetProfile.entries.forEach { option ->
+                                DropdownMenuItem(text = { Text(option.displayName()) }, onClick = {
+                                    target = option
+                                    menuExpanded = false
+                                })
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scope.launch { status = createBackup(context, services, target) }
+                    }) { Text("Export backup") }
+                    OutlinedButton(onClick = {
+                        backupPicker.launch(arrayOf("application/octet-stream", "application/zip"))
+                    }) { Text("Import backup") }
+                }
+                OutlinedButton(onClick = {
+                    runCatching { AutoBackupScheduler.schedule(context, target = target) }
+                        .onSuccess { status = "Daily automatic backup scheduled." }
+                        .onFailure { status = it.message ?: "Unable to schedule backup." }
+                }) { Text("Schedule daily backup") }
+                HorizontalDivider()
+                Text("WebDAV credentials are encrypted with Android Keystore and are not included in backups.")
+                OutlinedTextField(webDavUrl, { webDavUrl = it }, label = { Text("WebDAV URL") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(webDavUser, { webDavUser = it }, label = { Text("Username") }, modifier = Modifier.fillMaxWidth())
+                SecureTextField(
+                    state = webDavPassword,
+                    label = { Text("Password") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(onClick = {
+                    runCatching {
+                        val url = runCatching { URI(webDavUrl.trim()) }.getOrNull()
+                        require(url != null && url.scheme.equals("https", true) && !url.host.isNullOrBlank()) {
+                            "Enter a valid HTTPS WebDAV URL."
+                        }
+                        secureCredentials.save("webdav.url", requireNotNull(url).toASCIIString())
+                        secureCredentials.save("webdav.username", webDavUser)
+                        secureCredentials.save("webdav.password", webDavPassword.text.toString())
+                        webDavPassword.edit { replace(0, length, "") }
+                    }.onSuccess { status = "WebDAV credentials saved encrypted on this device." }
+                        .onFailure { status = it.message ?: "Unable to save WebDAV credentials." }
+                }) { Text("Save WebDAV credentials") }
+                Button(onClick = {
+                    scope.launch {
+                        status = "Starting WebDAV sync…"
+                        runCatching {
+                            val endpoint = requireNotNull(
+                                runCatching { secureCredentials.read("webdav.url") }.getOrNull(),
+                            ) { "Save WebDAV credentials first." }
+                            val local = services.roomBackupStore().snapshot()
+                            val credentialProvider = WebDavCredentialProvider { _ ->
+                                WebDavCredentials(
+                                    username = requireNotNull(secureCredentials.read("webdav.username")),
+                                    password = requireNotNull(secureCredentials.read("webdav.password")),
+                                )
+                            }
+                            val result = services.webDavBackupSync().sync(endpoint, credentialProvider, local) { state ->
+                                scope.launch { status = state.displayName() }
+                            }
+                            services.roomBackupStore().restore(result.mergedSnapshot).collect { }
+                        }.onSuccess { status = "WebDAV sync completed and the merged backup was restored locally." }
+                            .onFailure { error -> status = error.message ?: "WebDAV sync failed." }
+                    }
+                }) { Text("Sync now") }
+            }
+            DownloadQueueSettingsCard()
+            SettingsSection("Reading statistics") {
+                Text("${statistics.totalChapters} chapters · ${statistics.totalEpisodes} episodes")
+                Text("Time spent · ${statistics.timeSpentMs.durationLabel()}")
+                Text("Active days · ${statistics.activeDayEpochs.size} · current streak ${statistics.activeDayEpochs.currentStreak()} days")
+                if (statistics.topGenres.isNotEmpty()) {
+                    Text("Top genres", style = MaterialTheme.typography.titleSmall)
+                    statistics.topGenres.forEach { Text("${it.genre} · ${it.mediaCount}") }
+                }
+                OutlinedButton(onClick = { statisticsPicker.launch("folio_reading_stats.json") }) {
+                    Text("Export stats JSON")
+                }
+            }
+            SettingsSection("Trackers") {
+                Text("Tracker tokens are stored encrypted and kept out of backup preferences.")
+                trackerNames.forEach { name ->
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { trackerPrompt = name }) {
+                            val hasToken = runCatching {
+                                secureCredentials.read("tracker.${name.lowercase()}") != null
+                            }.getOrDefault(false)
+                            Text(if (hasToken) "Token saved" else "Add token")
+                        }
+                    }
+                }
+                Text("Provider OAuth flows and progress sync workers require provider client configuration.", style = MaterialTheme.typography.bodySmall)
+            }
+            SettingsSection("Extension repositories") {
+                repos.forEach { repo ->
+                    Text("${repo.name} · ${repo.type.name} · ${if (repo.enabled) "Enabled" else "Paused"}")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        onSyncRepositories()
+                        status = "Repository refresh requested."
+                    }) { Text("Sync repositories") }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            services.extensionRepos().resetDefaults()
+                            status = "Default Keiyoushi and Yuzono repositories restored."
+                        }
+                    }) { Text("Reset defaults") }
+                }
+            }
+            SettingsSection("Built-in parser plugins") {
+                Text("Kotatsu / Kototoro parser bundle is compiled into Folio.")
+                Button(onClick = {
+                    onCheckParserUpdates()
+                    status = "Parser update check requested."
+                }) { Text("Check for Parser Plugin Updates") }
+                OutlinedButton(onClick = { pluginPicker.launch(arrayOf("application/java-archive", "application/octet-stream")) }) {
+                    Text("Import .jar parser plugin")
+                }
+            }
+            if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+
+    trackerPrompt?.let { provider ->
+        val token = remember(provider) { TextFieldState() }
+        AlertDialog(
+            onDismissRequest = { trackerPrompt = null },
+            title = { Text("Store $provider token") },
+            text = {
+                SecureTextField(
+                    state = token,
+                    label = { Text("Access token") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val secret = token.text.toString()
+                        require(secret.isNotBlank()) { "Enter a token first." }
+                        secureCredentials.save("tracker.${provider.lowercase()}", secret)
+                    }
+                        .onSuccess { status = "$provider token saved encrypted." }
+                        .onFailure { status = it.message ?: "Unable to save tracker token." }
+                    trackerPrompt = null
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    secureCredentials.delete("tracker.${provider.lowercase()}")
+                    trackerPrompt = null
+                }) { Text("Remove") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PreferenceSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit, summary: String) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title)
+            Text(summary, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+private fun SecureScreenEffect(enabled: Boolean) {
+    val activity = LocalActivity.current
+    DisposableEffect(activity, enabled) {
+        if (activity == null) {
+            onDispose { }
+        } else {
+            val wasSecure = activity.window.attributes.flags.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+            if (enabled) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose {
+                if (wasSecure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberBackupPicker(onSelected: (Uri) -> Unit) = rememberLauncherForActivityResult(
+    ActivityResultContracts.OpenDocument(),
+    { uri -> uri?.let(onSelected) },
+)
+
+private suspend fun restoreBackup(context: Context, services: SettingsServices, uri: Uri): String = withContext(Dispatchers.IO) {
+    runCatching {
+        val fileName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            .orEmpty()
+        val input = requireNotNull(context.contentResolver.openInputStream(uri)) { "Unable to open backup." }
+        val restorer = FolioBackupRestorer(BackupProtoMapperImpl(), services.roomBackupStore())
+        if (fileName.endsWith(".zip", ignoreCase = true)) {
+            val session = restorer.restoreKotatsu(input)
+            session.progress.collect { }
+            "Imported ${session.summary.importedMedia} library items from Kotatsu backup."
+        } else {
+            var messages = 0
+            restorer.restoreTachibk(input, BackupWireKind.AUTO).collect { progress -> messages += progress.completed }
+            "Backup import finished ($messages records processed)."
+        }
+    }.fold({ it }, { it.message ?: "Backup import failed." })
+}
+
+private suspend fun createBackup(context: Context, services: SettingsServices, target: ExportTargetProfile): String = withContext(Dispatchers.IO) {
+    runCatching {
+        val layout = requireNotNull(FolioStorageManager(context).currentLayout()) { "Choose a Folio storage folder first." }
+        val backup = services.roomBackupStore().snapshot()
+        if (target == ExportTargetProfile.KOTATSU_ZIP) {
+            val output = FolioBackupCreator(BackupProtoMapperImpl()).create(backup, target, layout.autoBackup)
+            "Created Kotatsu backup: ${output.name}"
+        } else {
+            val request = OneTimeWorkRequestBuilder<BackupCreateWorker>()
+                .setInputData(Data.Builder().putString(BackupCreateWorker.KEY_TARGET_PROFILE, target.name).build())
+                .build()
+            WorkManager.getInstance(context).enqueue(request)
+            "Backup export queued in the background."
+        }
+    }.fold({ it }, { it.message ?: "Backup export failed." })
+}
+
+private fun settingsServices(context: Context): SettingsServices =
+    EntryPointAccessors.fromApplication(context.applicationContext, SettingsServices::class.java)
+
+private fun ExportTargetProfile.displayName(): String = when (this) {
+    ExportTargetProfile.FOLIO_UNIVERSAL -> "Folio Universal"
+    ExportTargetProfile.MIHON -> "Mihon"
+    ExportTargetProfile.KOMIKKU -> "Komikku"
+    ExportTargetProfile.TACHIYOMI_SY -> "TachiyomiSY"
+    ExportTargetProfile.YOKAI_J2K -> "Yōkai"
+    ExportTargetProfile.ANIYOMI_ANIMETAIL -> "Aniyomi"
+    ExportTargetProfile.ANIKKU -> "Anikku"
+    ExportTargetProfile.KOTATSU_ZIP -> "Kotatsu ZIP"
+}
+
+private fun WebDavSyncState.displayName(): String = when (this) {
+    WebDavSyncState.Validating -> "WebDAV: validating endpoint"
+    WebDavSyncState.Connecting -> "WebDAV: connecting"
+    WebDavSyncState.Downloading -> "WebDAV: downloading backup"
+    WebDavSyncState.Merging -> "WebDAV: merging library changes"
+    WebDavSyncState.Uploading -> "WebDAV: uploading merged backup"
+    WebDavSyncState.Completed -> "WebDAV: completed"
+    is WebDavSyncState.Failed -> "WebDAV: failed (${failure.name.lowercase()})"
+}
+
+private fun ReadingStatistics.toPrivacySafeJson(): JSONObject = JSONObject()
+    .put("totalChapters", totalChapters)
+    .put("totalEpisodes", totalEpisodes)
+    .put("timeSpentMs", timeSpentMs)
+    .put("activeDays", activeDayEpochs.size)
+    .put("currentStreakDays", activeDayEpochs.currentStreak())
+    .put(
+        "topGenres",
+        JSONArray().also { array ->
+            topGenres.forEach { genre ->
+                array.put(JSONObject().put("name", genre.genre).put("mediaCount", genre.mediaCount))
+            }
+        },
+    )
+
+private fun Set<Long>.currentStreak(todayEpochDay: Long = System.currentTimeMillis() / DAY_MILLIS): Int {
+    var day = todayEpochDay
+    if (day !in this) day--
+    var streak = 0
+    while (day in this) {
+        streak++
+        day--
+    }
+    return streak
+}
+
+private fun Long.durationLabel(): String {
+    val minutes = (coerceAtLeast(0) / 60_000)
+    val hours = minutes / 60
+    val remainingMinutes = minutes % 60
+    return if (hours > 0) "${hours}h ${remainingMinutes}m" else "${remainingMinutes}m"
+}
+
+private const val DAY_MILLIS = 86_400_000L
+
+internal object FirstRunSetupPolicy {
+    fun canComplete(languages: Set<String>): Boolean = languages.isNotEmpty()
+
+    fun allows(rating: SourceContentRating, maximum: ContentFilter): Boolean = when (maximum) {
+        ContentFilter.SAFE -> rating == SourceContentRating.SAFE
+        ContentFilter.MIXED -> rating != SourceContentRating.ADULT
+        ContentFilter.ADULT -> true
+    }
+}
+
+/** Wrap the app content to request a device credential on launch and each foreground return. */
+@Composable
+fun FolioAppLockGate(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateAsState()
+    var enabled by remember { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
+    var unlocked by remember(enabled) { mutableStateOf(!enabled) }
+    var promptPending by remember { mutableStateOf(false) }
+    var promptAttempted by remember { mutableStateOf(false) }
+    var promptRequested by remember(enabled) { mutableStateOf(enabled) }
+    var lockMessage by remember { mutableStateOf("") }
+    val unlockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        promptPending = false
+        promptAttempted = true
+        unlocked = result.resultCode == Activity.RESULT_OK
+        if (!unlocked) lockMessage = "Authenticate with the device PIN, pattern, or password to continue."
+    }
+
+    DisposableEffect(context, enabled) {
+        val preferences = context.applicationContext.getSharedPreferences("folio_setup", Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "biometric_lock") enabled = preferences.getBoolean(key, false)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    DisposableEffect(lifecycle, enabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (enabled && event == Lifecycle.Event.ON_STOP && !promptPending) {
+                unlocked = false
+                promptAttempted = false
+            }
+            if (enabled && event == Lifecycle.Event.ON_START && !unlocked && !promptPending) {
+                promptAttempted = false
+                promptRequested = true
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(enabled, promptRequested, promptAttempted, promptPending, lifecycleState) {
+        if (!enabled || unlocked || promptPending || promptAttempted) return@LaunchedEffect
+        if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isDeviceSecure) {
+            lockMessage = "Set a device PIN, pattern, or password before enabling app lock."
+            promptAttempted = true
+            return@LaunchedEffect
+        }
+        @Suppress("DEPRECATION")
+        val prompt = keyguard.createConfirmDeviceCredentialIntent("Unlock Folio", "Confirm your device credential to open Folio.")
+        if (prompt == null) {
+            lockMessage = "The system credential screen is unavailable."
+            promptAttempted = true
+        } else {
+            promptPending = true
+            promptAttempted = true
+            promptRequested = false
+            unlockLauncher.launch(prompt)
+        }
+    }
+
+    if (!enabled || unlocked) {
+        content()
+    } else {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Folio is locked", style = MaterialTheme.typography.headlineSmall)
+                Text(lockMessage)
+                Button(onClick = {
+                    promptAttempted = false
+                    promptRequested = true
+                }) { Text("Unlock") }
+            }
+        }
+    }
+}

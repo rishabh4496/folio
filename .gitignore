@@ -10,6 +10,8 @@ keystore.properties
 .android/
 .gradle/
 **/build/
+**/.cxx/
+.native-cache/
 .idea/
 
 # Scratch screenshots

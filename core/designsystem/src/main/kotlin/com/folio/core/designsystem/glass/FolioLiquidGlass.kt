@@ -87,7 +87,7 @@ fun rememberFolioAverageFrameTimeMillis(): Float {
     val activity = remember(view) { view.context.findActivity() }
 
     DisposableEffect(activity, controller) {
-        if (activity == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+        if (activity == null) {
             onDispose { }
         } else {
             val handler = Handler(Looper.getMainLooper())
@@ -157,11 +157,14 @@ fun Modifier.folioLiquidGlass(
             val path = Path().apply {
                 addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache))
             }
-            shader?.takeUnless { lowDensityFallback }?.let { runtimeShader ->
-                runtimeShader.setFloatUniform("resolution", size.width, size.height)
-                runtimeShader.setFloatUniform("density", density)
-                runtimeShader.setFloatUniform("time", SystemClock.uptimeMillis() / MILLIS_PER_SECOND)
-                runtimeShader.setFloatUniform("cornerRadius", DEFAULT_CORNER_RADIUS_DP.dp.toPx())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !lowDensityFallback) {
+                shader?.updateGlassUniforms(
+                    width = size.width,
+                    height = size.height,
+                    density = density,
+                    timeSeconds = SystemClock.uptimeMillis() / MILLIS_PER_SECOND,
+                    cornerRadius = DEFAULT_CORNER_RADIUS_DP.dp.toPx(),
+                )
             }
             val tonalFill = Color(0xFFDAE8F5).copy(alpha = (TONAL_ALPHA * density).coerceIn(0f, TONAL_ALPHA))
             val hairline = Color.White.copy(
@@ -184,6 +187,20 @@ private fun createGlassShader(): RuntimeShader = RuntimeShader(GLASS_SHADER_SOUR
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun createGlassRenderEffect(shader: RuntimeShader) =
     AndroidRenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun RuntimeShader.updateGlassUniforms(
+    width: Float,
+    height: Float,
+    density: Float,
+    timeSeconds: Float,
+    cornerRadius: Float,
+) {
+    setFloatUniform("resolution", width, height)
+    setFloatUniform("density", density)
+    setFloatUniform("time", timeSeconds)
+    setFloatUniform("cornerRadius", cornerRadius)
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this

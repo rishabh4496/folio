@@ -67,11 +67,7 @@ fun FolioGlassTopBar(
             .fillMaxWidth()
             .height(64.dp)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f))
-            .then(
-                folioGlassModifier(
-                    RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-                ),
-            ),
+            .folioGlass(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (navigationIcon != null) {
@@ -113,7 +109,7 @@ fun FolioGlassCard(
         modifier = modifier
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.76f))
-            .then(folioGlassModifier(shape))
+            .folioGlass(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
             .then(clickModifier)
             .padding(16.dp),
@@ -151,7 +147,7 @@ fun FolioMediaScopePill(
                 },
             )
             .semantics { this.selected = selected }
-            .then(folioGlassModifier(CircleShape))
+            .folioGlass(CircleShape)
             .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Tab, onClick = onClick)),
         shape = CircleShape,
         color = backgroundColor.copy(alpha = if (selected) 0.88f else 0.66f),
@@ -180,8 +176,8 @@ fun FolioMediaScopePill(
 @Composable
 fun FolioCoverPoster(
     title: String,
-    painter: Painter? = null,
     modifier: Modifier = Modifier,
+    painter: Painter? = null,
     sharedElementModifier: Modifier = Modifier,
     unreadCount: Int = 0,
     downloaded: Boolean = false,
@@ -273,7 +269,7 @@ fun FolioGlassBottomSheet(
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        modifier = modifier.then(folioGlassModifier(sheetShape)),
+        modifier = modifier.folioGlass(sheetShape),
         shape = sheetShape,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f),
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -291,12 +287,12 @@ fun FolioGlassBottomSheet(
 }
 
 @Composable
-private fun folioGlassModifier(shape: Shape): Modifier {
+private fun Modifier.folioGlass(shape: Shape): Modifier {
     val glassEnabled = LocalGlassEnabled.current
     val glassDensity = LocalGlassDensity.current
     val isEInk = LocalEInkMode.current
-    if (!glassEnabled || glassDensity <= 0f || isEInk) return Modifier
-    return Modifier.folioLiquidGlass(
+    if (!glassEnabled || glassDensity <= 0f || isEInk) return this
+    return folioLiquidGlass(
         glassDensity = glassDensity,
         isEInk = isEInk,
         averageFrameTimeMillis = rememberFolioAverageFrameTimeMillis(),

@@ -220,7 +220,7 @@ fun FolioLibraryDemoScreen(
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ContinueReadingCard(scope)
+                ContinueReadingCard(scope, onClick = { onTitleClick(continueReadingTitle(scope).title) })
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -263,13 +263,15 @@ fun FolioLibraryDemoScreen(
     }
 }
 
+private fun continueReadingTitle(scope: LibraryScope): DemoLibraryTitle = if (scope == LibraryScope.MANGA) {
+    demoLibraryTitles.first()
+} else {
+    demoLibraryTitles.first { it.scope == LibraryScope.ANIME }
+}
+
 @Composable
-private fun ContinueReadingCard(scope: LibraryScope) {
-    val continueTitle = if (scope == LibraryScope.MANGA) {
-        demoLibraryTitles.first()
-    } else {
-        demoLibraryTitles.first { it.scope == LibraryScope.ANIME }
-    }
+private fun ContinueReadingCard(scope: LibraryScope, onClick: () -> Unit) {
+    val continueTitle = continueReadingTitle(scope)
     val chapterLabel = if (scope == LibraryScope.MANGA) "Volume 4 · Chapter 42" else "Season 1 · Episode 8"
     val kicker = if (scope == LibraryScope.MANGA) "PICK UP WHERE YOU LEFT OFF" else "CONTINUE WATCHING"
     val painter = remember(continueTitle) { FolioCoverPainter(continueTitle.artwork) }
@@ -319,7 +321,7 @@ private fun ContinueReadingCard(scope: LibraryScope) {
                             .background(MaterialTheme.colorScheme.primary),
                     )
                 }
-                Button(onClick = {}) {
+                    Button(onClick = onClick) {
                     Text(if (scope == LibraryScope.MANGA) "Continue reading" else "Resume episode")
                 }
             }

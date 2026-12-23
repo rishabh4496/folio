@@ -59,6 +59,8 @@ import com.folio.core.designsystem.glass.folioLiquidGlass
 import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
 import com.folio.core.designsystem.theme.LocalEInkMode
 import com.folio.core.designsystem.theme.LocalGlassDensity
+import com.folio.feature.reader.FolioReaderPage
+import com.folio.feature.reader.FolioReaderScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -146,6 +148,15 @@ fun FolioNavigation(activity: ComponentActivity) {
                                 title = "Library",
                                 rows = emptyList(),
                                 listContent = { onSelect -> FolioLibraryDemoScreen(onTitleClick = onSelect) },
+                                detailContent = { selection, onBack ->
+                                    FolioReaderScreen(
+                                        mediaTitle = selection,
+                                        unitTitle = "Volume 4 · Chapter 42",
+                                        pages = demoReaderPages,
+                                        initialPage = 11,
+                                        onBack = onBack,
+                                    )
+                                },
                             )
                         }
                         entry<FolioDestination.Updates> { PlaceholderDestination("Updates", "Recent source updates") }
@@ -232,6 +243,7 @@ private fun AdaptiveListDetailDestination(
     title: String,
     rows: List<String>,
     listContent: (@Composable (onSelect: (String) -> Unit) -> Unit)? = null,
+    detailContent: (@Composable (selection: String, onBack: () -> Unit) -> Unit)? = null,
 ) {
     val navigator = rememberListDetailPaneScaffoldNavigator<String>()
     val coroutineScope = rememberCoroutineScope()
@@ -276,13 +288,23 @@ private fun AdaptiveListDetailDestination(
         detailPane = {
             AnimatedPane {
                 val selection = navigator.currentDestination?.contentKey
-                Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall)
-                    Text(selection ?: "Choose an item from $title.", modifier = Modifier.padding(top = 12.dp))
+                if (selection != null && detailContent != null) {
+                    detailContent(selection) {
+                        coroutineScope.launch { navigator.navigateBack() }
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                        Text(title, style = MaterialTheme.typography.headlineSmall)
+                        Text(selection ?: "Choose an item from $title.", modifier = Modifier.padding(top = 12.dp))
+                    }
                 }
             }
         },
     )
+}
+
+private val demoReaderPages = List(24) { index ->
+    FolioReaderPage(key = "demo-page-${index + 1}", label = "Page ${index + 1}")
 }
 
 @Composable

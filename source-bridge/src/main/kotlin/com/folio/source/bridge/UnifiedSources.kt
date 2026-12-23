@@ -4,10 +4,10 @@ import android.content.Context
 import android.net.Uri
 import com.folio.core.domain.model.AnimeItem
 import com.folio.core.domain.model.ChapterItem
-import com.folio.core.domain.model.EpisodeStream
 import com.folio.core.domain.model.EpisodeItem
-import com.folio.core.domain.model.MediaType
+import com.folio.core.domain.model.EpisodeStream
 import com.folio.core.domain.model.MangaItem
+import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.model.SourceKind
 import com.folio.core.domain.model.SourcePage
 import com.folio.core.domain.model.SourceSearchRequest
@@ -21,20 +21,35 @@ import com.folio.source.parsers.BuiltInParserRegistry
 import com.folio.source.parsers.BuiltInVideoRegistry
 import com.hippo.unifile.UniFile
 import dagger.hilt.android.qualifiers.ApplicationContext
+import eu.kanade.tachiyomi.animesource.AnimeHttpSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import eu.kanade.tachiyomi.source.Source
-import eu.kanade.tachiyomi.source.online.HttpSource
-import eu.kanade.tachiyomi.animesource.AnimeSource
-import eu.kanade.tachiyomi.animesource.AnimeHttpSource
+
+private val LOCAL_MANGA_DESCRIPTOR = UnifiedSourceDescriptor(
+    LocalSourceScanner.LOCAL_MANGA_SOURCE_ID,
+    "Local manga",
+    "und",
+    MediaType.MANGA,
+    SourceKind.LOCAL,
+)
+private val LOCAL_ANIME_DESCRIPTOR = UnifiedSourceDescriptor(
+    LocalSourceScanner.LOCAL_VIDEO_SOURCE_ID,
+    "Local video",
+    "und",
+    MediaType.ANIME,
+    SourceKind.LOCAL,
+)
 
 object SourceIdMapper {
     private data class Alias(val id: Long, val priority: Int)
@@ -230,6 +245,10 @@ class UnifiedSourceManager @Inject constructor(
         localEntries.value = scanner.scan(root)
     }
 
+    /** Stable local descriptors are available even before the selected storage tree has been scanned. */
+    fun isLocalSource(sourceId: Long, mediaType: MediaType): Boolean =
+        localDescriptor(mediaType).let { it.id == sourceId && it.kind == SourceKind.LOCAL }
+
     fun observeMangaSources(includeAdult: Boolean = false): Flow<List<UnifiedMangaSource>> =
         combine(externalManga, localEntries, builtInManga.changes) { external, local, _ ->
             builtIns(includeAdult) + external + localMangaSources(local)
@@ -266,12 +285,18 @@ class UnifiedSourceManager @Inject constructor(
     }
 
     private fun registerDownloadResolver(source: UnifiedMangaSource) {
-        if (source.descriptor.id != 0L) downloadResolvers.register(source)
+        if (source.descriptor.kind != SourceKind.LOCAL) downloadResolvers.register(source)
     }
 
     private fun registerDownloadResolver(source: UnifiedAnimeSource) {
-        if (source.descriptor.id != 0L) downloadResolvers.register(source)
+        if (source.descriptor.kind != SourceKind.LOCAL) downloadResolvers.register(source)
     }
+
+    private fun localDescriptor(mediaType: MediaType): UnifiedSourceDescriptor =
+        when (mediaType) {
+            MediaType.MANGA -> LOCAL_MANGA_DESCRIPTOR
+            MediaType.ANIME -> LOCAL_ANIME_DESCRIPTOR
+        }
 
     private fun localMangaSources(entries: List<LocalLibraryEntry>): List<UnifiedMangaSource> = entries.filter { it.media is MangaItem }
         .takeIf { it.isNotEmpty() }?.let { listOf(LocalMangaSource(it)) }.orEmpty()
@@ -280,7 +305,7 @@ class UnifiedSourceManager @Inject constructor(
         .takeIf { it.isNotEmpty() }?.let { listOf(LocalAnimeSource(it)) }.orEmpty()
 
     private inner class LocalMangaSource(private val entries: List<LocalLibraryEntry>) : UnifiedMangaSource {
-        override val descriptor = UnifiedSourceDescriptor(0, "Local manga", "und", MediaType.MANGA, SourceKind.LOCAL)
+        override val descriptor = LOCAL_MANGA_DESCRIPTOR
         override suspend fun search(request: SourceSearchRequest): List<MangaItem> = entries.mapNotNull { it.media as? MangaItem }
             .filter { request.query.isBlank() || it.title.contains(request.query, true) }
         override suspend fun details(item: MangaItem): MangaItem = entries.first { it.media.id == item.id }.media as MangaItem
@@ -306,7 +331,7 @@ class UnifiedSourceManager @Inject constructor(
     }
 
     private inner class LocalAnimeSource(private val entries: List<LocalLibraryEntry>) : UnifiedAnimeSource {
-        override val descriptor = UnifiedSourceDescriptor(1, "Local video", "und", MediaType.ANIME, SourceKind.LOCAL)
+        override val descriptor = LOCAL_ANIME_DESCRIPTOR
         override suspend fun search(request: SourceSearchRequest): List<AnimeItem> = entries.mapNotNull { it.media as? AnimeItem }
             .filter { request.query.isBlank() || it.title.contains(request.query, true) }
         override suspend fun details(item: AnimeItem): AnimeItem = entries.first { it.media.id == item.id }.media as AnimeItem

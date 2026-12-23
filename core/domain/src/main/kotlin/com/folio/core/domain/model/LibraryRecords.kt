@@ -1,5 +1,7 @@
 package com.folio.core.domain.model
 
+enum class ReadingUnitSort { SOURCE_ORDER, CHAPTER_NUMBER, UPLOAD_DATE }
+
 sealed interface ReadingUnit {
     val id: Long
     val mediaId: Long

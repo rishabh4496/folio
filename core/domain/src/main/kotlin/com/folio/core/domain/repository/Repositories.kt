@@ -13,7 +13,7 @@ interface LibraryRepository {
 }
 
 interface ChapterRepository {
-    fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>>
+    fun observeChapters(mediaId: Long, sort: ReadingUnitSort = ReadingUnitSort.SOURCE_ORDER): Flow<PagingData<ChapterItem>>
     fun observeUnread(): Flow<PagingData<ChapterItem>>
     suspend fun markAllRead(mediaId: Long)
     suspend fun getChapter(id: Long): ChapterItem?
@@ -21,7 +21,7 @@ interface ChapterRepository {
 }
 
 interface EpisodeRepository {
-    fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>>
+    fun observeEpisodes(mediaId: Long, sort: ReadingUnitSort = ReadingUnitSort.SOURCE_ORDER): Flow<PagingData<EpisodeItem>>
     fun observeUnseen(): Flow<PagingData<EpisodeItem>>
     suspend fun markAllSeen(mediaId: Long)
     suspend fun getEpisode(id: Long): EpisodeItem?

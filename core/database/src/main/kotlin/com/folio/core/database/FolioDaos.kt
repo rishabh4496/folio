@@ -48,8 +48,16 @@ interface ChapterDao {
     @Query("SELECT COUNT(*) FROM chapters")
     fun observeCount(): Flow<Int>
 
-    @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
-    fun paging(mediaId: Long): PagingSource<Int, ChapterEntity>
+    @Query(
+        """SELECT * FROM chapters WHERE mediaId = :mediaId
+            ORDER BY
+            CASE WHEN :sort = 'SOURCE_ORDER' THEN sourceOrder END DESC,
+            CASE WHEN :sort = 'CHAPTER_NUMBER' AND chapterNumber < 0 THEN 1 ELSE 0 END ASC,
+            CASE WHEN :sort = 'CHAPTER_NUMBER' THEN chapterNumber END ASC,
+            CASE WHEN :sort = 'UPLOAD_DATE' THEN dateUpload END DESC,
+            id DESC""",
+    )
+    fun paging(mediaId: Long, sort: String): PagingSource<Int, ChapterEntity>
 
     @Query("SELECT * FROM chapters WHERE mediaId = :mediaId ORDER BY sourceOrder DESC")
     fun observe(mediaId: Long): Flow<List<ChapterEntity>>
@@ -78,8 +86,16 @@ interface EpisodeDao {
     @Query("SELECT COUNT(*) FROM episodes")
     fun observeCount(): Flow<Int>
 
-    @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
-    fun paging(mediaId: Long): PagingSource<Int, EpisodeEntity>
+    @Query(
+        """SELECT * FROM episodes WHERE mediaId = :mediaId
+            ORDER BY
+            CASE WHEN :sort = 'SOURCE_ORDER' THEN sourceOrder END ASC,
+            CASE WHEN :sort = 'CHAPTER_NUMBER' AND chapterNumber < 0 THEN 1 ELSE 0 END ASC,
+            CASE WHEN :sort = 'CHAPTER_NUMBER' THEN chapterNumber END ASC,
+            CASE WHEN :sort = 'UPLOAD_DATE' THEN dateUpload END DESC,
+            id ASC""",
+    )
+    fun paging(mediaId: Long, sort: String): PagingSource<Int, EpisodeEntity>
 
     @Query("SELECT * FROM episodes WHERE mediaId = :mediaId ORDER BY sourceOrder")
     fun observe(mediaId: Long): Flow<List<EpisodeEntity>>

@@ -3,9 +3,17 @@ package com.folio.feature.library
 import com.folio.core.domain.model.ChapterItem
 import com.folio.core.domain.model.MangaItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryFilterSortTest {
+    @Test
+    fun categoryIdsArePositiveAndCollisionResistant() {
+        val ids = List(1_000) { newCategoryId() }
+        assertTrue(ids.all { it > 0L })
+        assertEquals(ids.size, ids.toSet().size)
+    }
+
     @Test
     fun filtersByMediaAndFavoriteAndSortsUnits() {
         val manga = MangaItem(1, 1, "manga", "Manga", favorite = true)
@@ -20,8 +28,9 @@ class LibraryFilterSortTest {
         val chapters = listOf(
             ChapterItem(1, 1, "1", "One", chapterNumber = 1f, sourceOrder = 9, dateUpload = 10),
             ChapterItem(2, 1, "2", "Two", chapterNumber = 2f, sourceOrder = 8, dateUpload = 20),
+            ChapterItem(3, 1, "unknown", "Unknown", chapterNumber = -1f),
         )
-        assertEquals(listOf(2L, 1L), sortReadingUnits(chapters, ChapterSort.UPLOAD_DATE).map { it.id })
-        assertEquals(listOf(1L, 2L), sortReadingUnits(chapters, ChapterSort.CHAPTER_NUMBER).map { it.id })
+        assertEquals(listOf(2L, 1L, 3L), sortReadingUnits(chapters, ChapterSort.UPLOAD_DATE).map { it.id })
+        assertEquals(listOf(1L, 2L, 3L), sortReadingUnits(chapters, ChapterSort.CHAPTER_NUMBER).map { it.id })
     }
 }

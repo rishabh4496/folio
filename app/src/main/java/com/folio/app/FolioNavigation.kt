@@ -139,8 +139,11 @@ fun FolioNavigation(
     onCheckParserUpdates: () -> Unit = {},
     initialMediaId: Long? = null,
 ) {
-    val familyMode = FolioSettingsPreferences.familyMode(activity)
-    val allowAdult = !familyMode && FolioSettingsPreferences.contentFilter(activity) == ContentFilter.ADULT
+    val initialFamilyMode: Boolean = FolioSettingsPreferences.familyMode(activity)
+    var familyMode by remember(activity) { mutableStateOf<Boolean>(initialFamilyMode) }
+    val initialContentFilter: ContentFilter = FolioSettingsPreferences.contentFilter(activity)
+    var contentFilter by remember(activity) { mutableStateOf(initialContentFilter) }
+    val allowAdult = !familyMode && contentFilter == ContentFilter.ADULT
     val mangaSourcesFlow = remember(sourceManager, allowAdult) {
         sourceManager.observeMangaSources(includeAdult = allowAdult)
     }
@@ -149,9 +152,10 @@ fun FolioNavigation(
         sourceManager.observeAnimeSources()
     }
     val animeSources by animeSourcesFlow.collectAsStateWithLifecycle(initialValue = emptyList<UnifiedAnimeSource>())
-    val visibleAnimeSources = if (familyMode) animeSources.filter { it.descriptor.contentRating != SourceContentRating.ADULT } else animeSources
-    val sourceDescriptors: List<UnifiedSourceDescriptor> = remember(mangaSources, visibleAnimeSources) {
-        (mangaSources.map { it.descriptor } + visibleAnimeSources.map { it.descriptor }).distinctBy { it.id }
+    val visibleMangaSources = mangaSources.filter { contentFilter.allows(it.descriptor.contentRating, familyMode) }
+    val visibleAnimeSources = animeSources.filter { contentFilter.allows(it.descriptor.contentRating, familyMode) }
+    val sourceDescriptors: List<UnifiedSourceDescriptor> = remember(visibleMangaSources, visibleAnimeSources) {
+        (visibleMangaSources.map { it.descriptor } + visibleAnimeSources.map { it.descriptor }).distinctBy { it.id }
     }
     var searchResults by remember { mutableStateOf(emptyList<GlobalSearchHit>()) }
     val extensionRefresh by extensionRepoRefreshState.collectAsStateWithLifecycle()
@@ -165,7 +169,7 @@ fun FolioNavigation(
     val repositoriesByUrl = remember(extensionRefresh.catalogs) {
         extensionRefresh.catalogs.values.associate { it.repository.url to it.repository }
     }
-    val extensionListings = remember(extensionCandidates, extensionRefresh.catalogs, activity.extensionActionStates) {
+    val extensionListings = remember(extensionCandidates, extensionRefresh.catalogs, activity.extensionActionStates, contentFilter, familyMode) {
         extensionCandidates.map { candidate ->
             val installedVersion = activity.installedExtensionVersionCode(candidate.packageName)
             BrowseExtensionListing(
@@ -186,8 +190,9 @@ fun FolioNavigation(
                 actionState = activity.extensionActionStates[candidate.packageName] ?: ExtensionActionState.READY,
                 repositoryName = repositoriesByUrl[candidate.repositoryUrl]?.name,
             )
-        }
+        }.filter { contentFilter.allows(it.contentRating, familyMode) }
     }
+    val visibleSearchResults = searchResults.filter { contentFilter.allows(it.source.contentRating, familyMode) }
     val coroutineScope = rememberCoroutineScope()
     val posture by rememberDevicePostureState(activity).collectAsStateWithLifecycle()
     val backStack = rememberNavBackStack(FolioDestination.Library)
@@ -239,10 +244,21 @@ fun FolioNavigation(
                                 rows = emptyList(),
                                 initialSelection = initialMediaId?.toString(),
                                 listContent = { onSelect ->
-                                    LibraryScreen(onOpen = { media -> onSelect(media.id.toString()) })
+                                    LibraryScreen(
+                                        onOpen = { media -> onSelect(media.id.toString()) },
+                                        onDownload = { mediaIds ->
+                                            mediaIds.forEach { mediaId ->
+                                                coroutineScope.launch {
+                                                    libraryRepository.observeMedia(mediaId).first()?.let(activity::downloadMedia)
+                                                }
+                                            }
+                                        },
+                                    )
                                 },
                                 detailContent = { selection, onBack ->
-                                    selection.toLongOrNull()?.let { mediaId -> SeriesDetailScreen(mediaId = mediaId, onBack = onBack) }
+                                    selection.toLongOrNull()?.let { mediaId ->
+                                        SeriesDetailScreen(mediaId = mediaId, onBack = onBack, onDownload = activity::downloadMedia)
+                                    }
                                 },
                             )
                         }
@@ -271,7 +287,9 @@ fun FolioNavigation(
                                     })
                                 },
                                 detailContent = { selection, onBack ->
-                                    selection.toLongOrNull()?.let { mediaId -> SeriesDetailScreen(mediaId = mediaId, onBack = onBack) }
+                                    selection.toLongOrNull()?.let { mediaId ->
+                                        SeriesDetailScreen(mediaId = mediaId, onBack = onBack, onDownload = activity::downloadMedia)
+                                    }
                                 },
                             )
                         }
@@ -282,7 +300,7 @@ fun FolioNavigation(
                                 extensionListings = extensionListings,
                                 extensionLoading = extensionRefresh.isRefreshing,
                                 extensionError = if (extensionRefresh.errors.isEmpty()) null else "One or more extension stores could not be loaded.",
-                                searchResults = searchResults,
+                                searchResults = visibleSearchResults,
                                 onRefreshExtensions = onSyncRepositories,
                                 onInstallExtension = { listing ->
                                     extensionCandidateByPackage[listing.packageName]?.let { candidate ->
@@ -303,7 +321,7 @@ fun FolioNavigation(
                                 },
                                 onSearch = { query, languages, ratings ->
                                     coroutineScope.launch {
-                                        searchResults = GlobalSourceSearch(mangaSources, visibleAnimeSources).search(
+                                        searchResults = GlobalSourceSearch(visibleMangaSources, visibleAnimeSources).search(
                                             query,
                                             GlobalSearchFilters(languages = languages, ratings = ratings),
                                         )
@@ -317,6 +335,8 @@ fun FolioNavigation(
                                 onCheckParserUpdates = onCheckParserUpdates,
                                 onImportParserPlugin = onImportParserPlugin,
                                 onThemeChanged = activity::updateTheme,
+                                onFamilyModeChanged = { familyMode = it },
+                                onContentFilterChanged = { contentFilter = it },
                             )
                         }
                     },

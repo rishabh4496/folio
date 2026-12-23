@@ -6,6 +6,8 @@ import com.folio.core.domain.model.ChapterItem
 import com.folio.core.domain.model.EpisodeItem
 import com.folio.core.domain.model.MediaItem
 import com.folio.core.domain.model.MediaType
+import com.folio.core.domain.model.ReadingUnitSort
+import com.folio.core.domain.model.SourceKind
 import com.folio.core.domain.model.SourceSearchRequest
 import com.folio.core.domain.model.UnifiedAnimeSource
 import com.folio.core.domain.model.UnifiedSourceDescriptor
@@ -70,6 +72,21 @@ class SourceDownloadResolverRegistrarTest {
         }
     }
 
+    @Test
+    fun localVideoDescriptorCannotRegisterAnHttpDownloadResolver() {
+        val localVideo = TestAnimeSource(
+            sourceId = 1,
+            stream = EpisodeStream("content://local/video.mp4"),
+            sourceKind = SourceKind.LOCAL,
+        )
+        val media = AnimeItem(id = 10, sourceId = 1, url = "local/10", title = "Local video")
+        val episode = EpisodeItem(id = 11, mediaId = 10, url = "content://local/video.mp4", name = "Episode 1")
+
+        assertThrows(IllegalArgumentException::class.java) {
+            registrar(media, episode).register(localVideo)
+        }
+    }
+
     private fun registrar(media: AnimeItem, episode: EpisodeItem): SourceDownloadResolverRegistrar {
         val client = OkHttpClient()
         return SourceDownloadResolverRegistrar(
@@ -82,13 +99,17 @@ class SourceDownloadResolverRegistrarTest {
         )
     }
 }
-private class TestAnimeSource(private val sourceId: Long, private val stream: EpisodeStream) : UnifiedAnimeSource {
+private class TestAnimeSource(
+    private val sourceId: Long,
+    private val stream: EpisodeStream,
+    private val sourceKind: SourceKind = SourceKind.ANIYOMI_ANIME,
+) : UnifiedAnimeSource {
     override val descriptor = UnifiedSourceDescriptor(
         id = sourceId,
         name = "Test source",
         language = "en",
         mediaType = MediaType.ANIME,
-        kind = com.folio.core.domain.model.SourceKind.ANIYOMI_ANIME,
+        kind = sourceKind,
     )
 
     override suspend fun search(request: SourceSearchRequest) = emptyList<AnimeItem>()
@@ -106,7 +127,7 @@ private class TestLibraryRepository(private val item: MediaItem) : LibraryReposi
 }
 
 private class TestChapterRepository : ChapterRepository {
-    override fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>> = emptyFlow()
+    override fun observeChapters(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<ChapterItem>> = emptyFlow()
     override fun observeUnread(): Flow<PagingData<ChapterItem>> = emptyFlow()
     override suspend fun markAllRead(mediaId: Long) = Unit
     override suspend fun getChapter(id: Long): ChapterItem? = null
@@ -114,7 +135,7 @@ private class TestChapterRepository : ChapterRepository {
 }
 
 private class TestEpisodeRepository(private val episode: EpisodeItem) : EpisodeRepository {
-    override fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>> = emptyFlow()
+    override fun observeEpisodes(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<EpisodeItem>> = emptyFlow()
     override fun observeUnseen(): Flow<PagingData<EpisodeItem>> = emptyFlow()
     override suspend fun markAllSeen(mediaId: Long) = Unit
     override suspend fun getEpisode(id: Long): EpisodeItem? = episode.takeIf { it.id == id }

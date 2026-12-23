@@ -75,7 +75,7 @@ private class FakeLibraryRepository : LibraryRepository {
 }
 
 private class FakeChapterRepository(private val current: ChapterItem) : ChapterRepository {
-    override fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>> = flowOf(PagingData.empty())
+    override fun observeChapters(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<ChapterItem>> = flowOf(PagingData.empty())
     override fun observeUnread(): Flow<PagingData<ChapterItem>> = flowOf(PagingData.empty())
     override suspend fun markAllRead(mediaId: Long) = Unit
     override suspend fun getChapter(id: Long) = current.takeIf { it.id == id }
@@ -83,7 +83,7 @@ private class FakeChapterRepository(private val current: ChapterItem) : ChapterR
 }
 
 private class FakeEpisodeRepository(private val current: EpisodeItem) : EpisodeRepository {
-    override fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>> = flowOf(PagingData.empty())
+    override fun observeEpisodes(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<EpisodeItem>> = flowOf(PagingData.empty())
     override fun observeUnseen(): Flow<PagingData<EpisodeItem>> = flowOf(PagingData.empty())
     override suspend fun markAllSeen(mediaId: Long) = Unit
     override suspend fun getEpisode(id: Long) = current.takeIf { it.id == id }

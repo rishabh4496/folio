@@ -12,6 +12,7 @@ dependencies {
     implementation(projects.core.backup)
     implementation(projects.core.storage)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.biometric)
     implementation(libs.mihon.unifile)

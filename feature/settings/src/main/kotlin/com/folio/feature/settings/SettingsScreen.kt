@@ -1,6 +1,6 @@
 package com.folio.feature.settings
 
-import android.app.Activity
+import android.os.Build
 import android.app.KeyguardManager
 import android.content.Context
 import android.net.Uri
@@ -8,7 +8,9 @@ import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.LocalActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +51,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -221,6 +225,8 @@ fun SettingsScreen(
     onCheckParserUpdates: () -> Unit = {},
     onImportParserPlugin: (Uri) -> Unit = {},
     onThemeChanged: (FolioThemePreset) -> Unit = {},
+    onFamilyModeChanged: (Boolean) -> Unit = {},
+    onContentFilterChanged: (ContentFilter) -> Unit = {},
 ) {
     val context = LocalContext.current
     val services = remember(context) { settingsServices(context) }
@@ -232,12 +238,36 @@ fun SettingsScreen(
     )
     var theme by remember { mutableStateOf(FolioSettingsPreferences.theme(context)) }
     var incognito by remember { mutableStateOf(FolioSettingsPreferences.incognito(context)) }
-    var familyMode by remember { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
+    val familyModeState = remember { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
+    var familyMode by familyModeState
+    var contentFilter by remember { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
     var screenCaptureProtection by remember { mutableStateOf(FolioSettingsPreferences.screenCaptureProtection(context)) }
     var biometricLock by remember { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
     var status by remember { mutableStateOf("") }
     var target by remember { mutableStateOf(ExportTargetProfile.FOLIO_UNIVERSAL) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var familyAuthPending by remember { mutableStateOf(false) }
+    val familyModePromptActivity = LocalActivity.current as? FragmentActivity
+    var familyModePrompt by remember(familyModePromptActivity) { mutableStateOf<BiometricPrompt?>(null) }
+    val latestFamilyModeCallback by rememberUpdatedState(onFamilyModeChanged)
+    fun commitFamilyMode(enabled: Boolean) {
+        familyModeState.value = enabled
+        FolioSettingsPreferences.setFamilyMode(context, enabled)
+        latestFamilyModeCallback(enabled)
+    }
+    val familyModeCredentialLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        familyAuthPending = false
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            commitFamilyMode(false)
+            status = "Family Mode disabled after device authentication."
+        } else {
+            status = "Authentication was cancelled. Family Mode remains on."
+        }
+    }
+    DisposableEffect(familyModePrompt) {
+        val prompt = familyModePrompt
+        onDispose { prompt?.cancelAuthentication() }
+    }
     var webDavUrl by rememberSaveable {
         mutableStateOf(runCatching { secureCredentials.read("webdav.url") }.getOrNull().orEmpty())
     }
@@ -292,25 +322,108 @@ fun SettingsScreen(
                     FolioSettingsPreferences.setIncognito(context, it)
                 }, "Keeps new reading activity out of history while enabled.")
                 PreferenceSwitch("Family mode", familyMode, {
-                    familyMode = it
-                    FolioSettingsPreferences.setFamilyMode(context, it)
+                    if (familyAuthPending) return@PreferenceSwitch
+                    if (!FamilyModeAuthorizationPolicy.requiresAuthentication(familyMode, it)) {
+                        commitFamilyMode(it)
+                        return@PreferenceSwitch
+                    }
+                    val activity = familyModePromptActivity
+                    if (activity == null) {
+                        status = "Family Mode can only be disabled from a FragmentActivity host."
+                        return@PreferenceSwitch
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val authenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+                        val authenticatorStatus = BiometricManager.from(context).canAuthenticate(authenticators)
+                        if (authenticatorStatus != BiometricManager.BIOMETRIC_SUCCESS) {
+                            status = AppLockAuthenticatorPolicy.unavailableMessage(
+                                Build.VERSION.SDK_INT,
+                                authenticatorStatus,
+                                context.getSystemService(KeyguardManager::class.java).isDeviceSecure,
+                            )
+                            return@PreferenceSwitch
+                        }
+                        val prompt = BiometricPrompt(
+                            activity,
+                            ContextCompat.getMainExecutor(activity),
+                            object : BiometricPrompt.AuthenticationCallback() {
+                                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                                    familyAuthPending = false
+                                    familyModePrompt = null
+                                    commitFamilyMode(false)
+                                    status = "Family Mode disabled after authentication."
+                                }
+
+                                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                                    familyAuthPending = false
+                                    familyModePrompt = null
+                                    status = "Authentication was not completed. Family Mode remains on."
+                                }
+                            },
+                        )
+                        familyModePrompt = prompt
+                        familyAuthPending = true
+                        prompt.authenticate(
+                            BiometricPrompt.PromptInfo.Builder()
+                                .setTitle("Disable Family Mode")
+                                .setSubtitle("Use a strong biometric or your device credential")
+                                .setConfirmationRequired(false)
+                                .setAllowedAuthenticators(authenticators)
+                                .build(),
+                        )
+                    } else {
+                        if (!context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+                            status = "Set a device PIN, pattern, or password before disabling Family Mode."
+                            return@PreferenceSwitch
+                        }
+                        @Suppress("DEPRECATION")
+                        val credentialIntent = context.getSystemService(KeyguardManager::class.java)
+                            .createConfirmDeviceCredentialIntent(
+                                "Disable Family Mode",
+                                "Confirm your device credential to show adult sources and categories.",
+                            )
+                        if (credentialIntent == null) {
+                            status = "The system credential challenge is unavailable. Family Mode remains on."
+                            return@PreferenceSwitch
+                        }
+                        familyAuthPending = true
+                        familyModeCredentialLauncher.launch(credentialIntent)
+                    }
                 }, "Hides adult sources and categories in feature screens.")
+                Text("Content filter", style = MaterialTheme.typography.titleSmall)
+                ContentFilter.entries.forEach { filter ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = contentFilter == filter, onClick = {
+                            contentFilter = filter
+                            FolioSettingsPreferences.setContentFilter(context, filter)
+                            onContentFilterChanged(filter)
+                        })
+                        Text(filter.label())
+                    }
+                }
                 PreferenceSwitch("Protect screenshots", screenCaptureProtection, {
                     screenCaptureProtection = it
                     FolioSettingsPreferences.setScreenCaptureProtection(context, it)
                 }, "Applies FLAG_SECURE to this activity while enabled.")
                 val biometricAvailable = remember(context) {
-                    BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) ==
-                        BiometricManager.BIOMETRIC_SUCCESS
+                    appLockAuthenticatorAvailable(context)
                 }
                 PreferenceSwitch("Biometric / PIN app lock", biometricLock, {
                     if (!it || biometricAvailable) {
                         biometricLock = it
                         FolioSettingsPreferences.setBiometricLock(context, it)
                     } else {
-                        status = "No strong biometric or device PIN is enrolled."
+                        status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                            "Set a device PIN, pattern, or password to use app lock on this Android version."
+                        } else {
+                            "No strong biometric or device PIN is enrolled."
+                        }
                     }
-                }, if (biometricAvailable) "Saved for host activity enforcement." else "Enroll a biometric or device PIN first.")
+                }, if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    "Uses the system device credential on Android 8–10."
+                } else {
+                    "Uses strong biometrics or the system device credential."
+                })
             }
             SettingsSection("Backup & sync") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -569,6 +682,12 @@ private suspend fun createBackup(context: Context, services: SettingsServices, t
 private fun settingsServices(context: Context): SettingsServices =
     EntryPointAccessors.fromApplication(context.applicationContext, SettingsServices::class.java)
 
+private fun ContentFilter.label(): String = when (this) {
+    ContentFilter.SAFE -> "Safe"
+    ContentFilter.MIXED -> "Mixed"
+    ContentFilter.ADULT -> "18+"
+}
+
 private fun ExportTargetProfile.displayName(): String = when (this) {
     ExportTargetProfile.FOLIO_UNIVERSAL -> "Folio Universal"
     ExportTargetProfile.MIHON -> "Mihon"
@@ -635,24 +754,59 @@ internal object FirstRunSetupPolicy {
     }
 }
 
-/** Wrap the app content to request a device credential on launch and each foreground return. */
+/** Wrap app content to require strong biometrics or the device credential on launch and foreground return. */
 @Composable
 fun FolioAppLockGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current
+    val fragmentActivity = activity as? FragmentActivity
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateAsState()
     var enabled by remember { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
-    var unlocked by remember(enabled) { mutableStateOf(!enabled) }
+    val unlockedState = remember(enabled) { mutableStateOf(!enabled) }
+    var unlocked by unlockedState
     var promptPending by remember { mutableStateOf(false) }
     var promptAttempted by remember { mutableStateOf(false) }
     var promptRequested by remember(enabled) { mutableStateOf(enabled) }
     var lockMessage by remember { mutableStateOf("") }
-    val unlockLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    var activePrompt by remember(activity) { mutableStateOf<BiometricPrompt?>(null) }
+    val credentialLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         promptPending = false
         promptAttempted = true
-        unlocked = result.resultCode == Activity.RESULT_OK
-        if (!unlocked) lockMessage = "Authenticate with the device PIN, pattern, or password to continue."
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            unlocked = true
+            lockMessage = ""
+        } else {
+            lockMessage = "Authentication was not completed. Tap Unlock to try again."
+        }
+    }
+    val promptCallback = remember(unlockedState) {
+        object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                promptPending = false
+                promptAttempted = true
+                unlocked = true
+                lockMessage = ""
+                activePrompt = null
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                promptPending = false
+                promptAttempted = true
+                activePrompt = null
+                lockMessage = if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS ||
+                    errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL
+                ) {
+                    "Set up a strong biometric or a device PIN, pattern, or password to use app lock."
+                } else {
+                    "Authentication was not completed. Tap Unlock to try again."
+                }
+            }
+
+            override fun onAuthenticationFailed() {
+                lockMessage = "Biometric not recognized. Try again or use the device credential."
+            }
+        }
     }
 
     DisposableEffect(context, enabled) {
@@ -680,24 +834,72 @@ fun FolioAppLockGate(content: @Composable () -> Unit) {
     }
 
     LaunchedEffect(enabled, promptRequested, promptAttempted, promptPending, lifecycleState) {
-        if (!enabled || unlocked || promptPending || promptAttempted) return@LaunchedEffect
+        if (!enabled) {
+            activePrompt?.cancelAuthentication()
+            activePrompt = null
+            promptPending = false
+            return@LaunchedEffect
+        }
+        if (unlocked || promptPending || promptAttempted) return@LaunchedEffect
         if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isDeviceSecure) {
-            lockMessage = "Set a device PIN, pattern, or password before enabling app lock."
+        if (fragmentActivity == null) {
+            lockMessage = "App lock requires a FragmentActivity host."
             promptAttempted = true
             return@LaunchedEffect
         }
-        @Suppress("DEPRECATION")
-        val prompt = keyguard.createConfirmDeviceCredentialIntent("Unlock Folio", "Confirm your device credential to open Folio.")
-        if (prompt == null) {
-            lockMessage = "The system credential screen is unavailable."
-            promptAttempted = true
+        val biometricManager = BiometricManager.from(context)
+        val combinedStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            biometricManager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
         } else {
+            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+        }
+        val credentialSecure = context.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure
+        if (!AppLockAuthenticatorPolicy.isAvailable(Build.VERSION.SDK_INT, combinedStatus, credentialSecure)) {
+            lockMessage = AppLockAuthenticatorPolicy.unavailableMessage(
+                Build.VERSION.SDK_INT,
+                combinedStatus,
+                credentialSecure,
+            )
+            promptAttempted = true
+            return@LaunchedEffect
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            val keyguardManager = context.getSystemService(android.app.KeyguardManager::class.java)
+            @Suppress("DEPRECATION")
+            val credentialIntent = keyguardManager.createConfirmDeviceCredentialIntent(
+                "Unlock Folio",
+                "Confirm your device credential to unlock Folio.",
+            )
+            if (credentialIntent == null) {
+                lockMessage = "A secure device credential is unavailable."
+                promptAttempted = true
+                return@LaunchedEffect
+            }
             promptPending = true
             promptAttempted = true
             promptRequested = false
-            unlockLauncher.launch(prompt)
+            credentialLauncher.launch(credentialIntent)
+            return@LaunchedEffect
+        }
+
+        val infoBuilder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock Folio")
+            .setSubtitle("Use a strong biometric or your device credential")
+            .setConfirmationRequired(false)
+        infoBuilder.setAllowedAuthenticators(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+        val prompt = BiometricPrompt(fragmentActivity, ContextCompat.getMainExecutor(fragmentActivity), promptCallback)
+        activePrompt = prompt
+        promptPending = true
+        promptAttempted = true
+        promptRequested = false
+        prompt.authenticate(infoBuilder.build())
+    }
+
+    DisposableEffect(activePrompt) {
+        val prompt = activePrompt
+        onDispose {
+            prompt?.cancelAuthentication()
         }
     }
 
@@ -718,4 +920,16 @@ fun FolioAppLockGate(content: @Composable () -> Unit) {
             }
         }
     }
+}
+
+private fun appLockAuthenticatorAvailable(context: Context): Boolean {
+    val manager = BiometricManager.from(context)
+    val apiLevel = Build.VERSION.SDK_INT
+    val combinedStatus = if (apiLevel >= Build.VERSION_CODES.R) {
+        manager.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+    } else {
+        BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+    }
+    val deviceCredentialSecure = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
+    return AppLockAuthenticatorPolicy.isAvailable(apiLevel, combinedStatus, deviceCredentialSecure)
 }

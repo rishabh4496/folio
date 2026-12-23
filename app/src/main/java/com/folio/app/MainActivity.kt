@@ -6,10 +6,11 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
@@ -23,6 +24,11 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import com.folio.feature.browse.ui.ExtensionActionState
 import com.folio.core.domain.model.ExtensionRepo
+import com.folio.core.domain.model.AnimeItem
+import com.folio.core.domain.model.MangaItem
+import com.folio.core.domain.model.MediaItem
+import com.folio.core.domain.model.SourceKind
+import com.folio.core.domain.model.EpisodeStream
 import com.folio.core.domain.repository.ExtensionRepoRepository
 import com.folio.core.domain.repository.LibraryRepository
 import com.folio.core.designsystem.theme.FolioTheme
@@ -39,9 +45,14 @@ import com.folio.source.bridge.PendingRepoLink
 import com.folio.source.bridge.UnifiedSourceManager
 import com.folio.source.parsers.BuiltInParserRegistry
 import com.folio.source.parsers.ParserPluginLoader
+import com.folio.core.storage.DownloadContentKey
+import com.folio.core.storage.FolioDownloadManager
+import com.folio.core.storage.FolioDownloadRequest
+import com.folio.core.storage.FolioStorageManager
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import java.security.MessageDigest
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +62,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     @Inject
     lateinit var repositories: ExtensionRepoRepository
 
@@ -211,6 +222,76 @@ class MainActivity : ComponentActivity() {
         uninstallLauncher.launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)))
     }
 
+    fun downloadMedia(media: MediaItem) {
+        lifecycleScope.launch {
+            val status = withContext(Dispatchers.IO) {
+                try {
+                    val manager = FolioDownloadManager(applicationContext)
+                    if (FolioStorageManager(applicationContext).currentLayout() == null) {
+                        return@withContext "Choose a Folio storage folder before downloading."
+                    }
+                    val queued = when (media) {
+                        is MangaItem -> {
+                            if (unifiedSourceManager.isLocalSource(media.sourceId, media.mediaType)) {
+                                return@withContext "Local manga is already stored on this device."
+                            }
+                            val source = unifiedSourceManager.mangaSources(includeAdult = true)
+                                .firstOrNull { it.descriptor.id == media.sourceId && it.descriptor.kind != SourceKind.LOCAL }
+                                ?: return@withContext "This manga source is not available."
+                            val chapters = source.chapters(media)
+                            chapters.forEach { chapter ->
+                                manager.enqueue(
+                                    FolioDownloadRequest(
+                                        sourceId = media.sourceId,
+                                        sourceName = source.descriptor.name,
+                                        seriesTitle = media.title,
+                                        fileName = mihonDownloadName(chapter.name, chapter.url, "cbz"),
+                                        contentKey = DownloadContentKey.manga(media.id, chapter.id),
+                                    ),
+                                )
+                            }
+                            chapters.size
+                        }
+                        is AnimeItem -> {
+                            if (unifiedSourceManager.isLocalSource(media.sourceId, media.mediaType)) {
+                                return@withContext "Local video is already stored on this device."
+                            }
+                            val source = unifiedSourceManager.animeSources().firstOrNull {
+                                it.descriptor.id == media.sourceId && it.descriptor.kind != SourceKind.LOCAL
+                            }
+                                ?: return@withContext "This anime source is not available."
+                            val episodes = source.episodes(media)
+                            val jobs = episodes.mapNotNull { episode ->
+                                val stream = source.streams(media, episode).firstOrNull() ?: return@mapNotNull null
+                                if (stream.url.contains(".m3u8", ignoreCase = true) || stream.mimeType?.contains("mpegurl", true) == true) {
+                                    return@mapNotNull null
+                                }
+                                val extension = downloadVideoExtension(stream)
+                                manager.enqueue(
+                                    FolioDownloadRequest(
+                                        sourceId = media.sourceId,
+                                        sourceName = source.descriptor.name,
+                                        seriesTitle = media.title,
+                                        fileName = mihonDownloadName(episode.name, episode.url, extension),
+                                        contentKey = DownloadContentKey.anime(media.id, episode.id),
+                                    ),
+                                )
+                                episode
+                            }
+                            jobs.size
+                        }
+                    }
+                    if (queued == 0) "No downloadable chapters or direct video streams were found." else "Queued $queued downloads."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    "Unable to queue downloads for this series."
+                }
+            }
+            Toast.makeText(this@MainActivity, status, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun downloadExtensionApk(candidate: ExtensionCandidate): File {
         require(candidate.apkUrl.startsWith("https://", ignoreCase = true)) { "Extension APK downloads require HTTPS." }
         val file = File.createTempFile("folio-extension-", ".apk", cacheDir)
@@ -238,6 +319,24 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             file.delete()
             throw error
+        }
+    }
+
+    private fun mihonDownloadName(name: String, url: String, extension: String): String {
+        val safeName = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trim('.').take(140).ifBlank { "chapter" }
+        val hash = MessageDigest.getInstance("MD5").digest(url.toByteArray()).take(3)
+            .joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
+        return "${safeName}_$hash.$extension"
+    }
+
+    private fun downloadVideoExtension(stream: EpisodeStream): String {
+        val extension = stream.url.substringBefore('?').substringBefore('#').substringAfterLast('.', "")
+            .lowercase(Locale.ROOT)
+        return when {
+            extension in setOf("mp4", "mkv", "webm") -> extension
+            stream.mimeType?.contains("webm", true) == true -> "webm"
+            stream.mimeType?.contains("matroska", true) == true -> "mkv"
+            else -> "mp4"
         }
     }
 

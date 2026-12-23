@@ -44,6 +44,10 @@ object FolioSettingsPreferences {
         ?.let { runCatching { ContentFilter.valueOf(it) }.getOrNull() }
         ?: ContentFilter.SAFE
 
+    fun setContentFilter(context: Context, filter: ContentFilter) {
+        preferences(context).edit { putString(CONTENT_FILTER, filter.name) }
+    }
+
     fun useGitHubMirror(context: Context): Boolean = preferences(context).getBoolean(GITHUB_MIRROR, false)
 
     fun setUseGitHubMirror(context: Context, enabled: Boolean) {

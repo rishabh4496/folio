@@ -58,6 +58,7 @@ import com.folio.core.domain.model.MediaItem
 import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.model.ReadingHistory
 import com.folio.core.domain.model.ReadingUnit
+import com.folio.core.domain.model.ReadingUnitSort
 import com.folio.core.domain.repository.ChapterRepository
 import com.folio.core.domain.repository.CategoryRepository
 import com.folio.core.domain.repository.EpisodeRepository
@@ -82,6 +83,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 enum class LibraryFilter { ALL, MANGA, ANIME, FAVORITES, UNREAD, DOWNLOADED, COMPLETED, TRACKING }
 
@@ -92,7 +94,7 @@ private data class LibraryQueryState(
     val trackedMediaIds: Set<Long>,
 )
 
-enum class ChapterSort { SOURCE_ORDER, CHAPTER_NUMBER, UPLOAD_DATE }
+typealias ChapterSort = ReadingUnitSort
 
 fun filterMedia(items: List<MediaItem>, filter: LibraryFilter, trackedMediaIds: Set<Long> = emptySet()): List<MediaItem> = when (filter) {
     LibraryFilter.ALL -> items
@@ -111,12 +113,19 @@ fun LibraryFilter.isAvailable(): Boolean = when (this) {
 
 fun sortReadingUnits(items: List<ReadingUnit>, sort: ChapterSort): List<ReadingUnit> = when (sort) {
     ChapterSort.SOURCE_ORDER -> items.sortedByDescending(ReadingUnit::sourceOrder)
-    ChapterSort.CHAPTER_NUMBER -> items.sortedBy(ReadingUnit::chapterNumber)
+    ChapterSort.CHAPTER_NUMBER -> items.sortedWith(
+        compareBy<ReadingUnit> { if (it.chapterNumber < 0f) 1 else 0 }.thenBy(ReadingUnit::chapterNumber),
+    )
     ChapterSort.UPLOAD_DATE -> items.sortedByDescending(ReadingUnit::dateUpload)
 }
 
 fun mediaIdsByType(items: List<MediaItem>): Map<MediaType, List<Long>> =
     items.groupBy(MediaItem::mediaType).mapValues { (_, media) -> media.map(MediaItem::id) }
+
+internal fun newCategoryId(): Long {
+    val uuid = UUID.randomUUID()
+    return (uuid.mostSignificantBits xor uuid.leastSignificantBits).ushr(1).coerceAtLeast(1L)
+}
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
@@ -171,7 +180,7 @@ class LibraryViewModel @Inject constructor(
     fun createCategory(name: String) {
         viewModelScope.launch {
             val cleanName = name.trim()
-            if (cleanName.isNotEmpty()) categoryRepository.save(Category(System.currentTimeMillis(), cleanName))
+            if (cleanName.isNotEmpty()) categoryRepository.save(Category(newCategoryId(), cleanName))
         }
     }
     fun assignToCategory(items: List<MediaItem>, categoryId: Long) {
@@ -570,6 +579,7 @@ fun SeriesDetailScreen(
     mediaId: Long,
     onBack: () -> Unit = {},
     onReadOrWatch: ((MediaItem) -> Unit)? = null,
+    onDownload: ((MediaItem) -> Unit)? = null,
     onTrack: ((MediaItem) -> Unit)? = null,
     onOpenWebView: ((MediaItem) -> Unit)? = null,
     onShare: ((MediaItem) -> Unit)? = null,
@@ -577,8 +587,18 @@ fun SeriesDetailScreen(
 ) {
     val media by viewModel.media(mediaId).collectAsStateWithLifecycle(null)
     var sort by remember { mutableStateOf(ChapterSort.SOURCE_ORDER) }
-    val chapters = if (media?.mediaType == MediaType.MANGA) viewModel.chapters.observeChapters(mediaId).collectAsLazyPagingItems() else null
-    val episodes = if (media?.mediaType == MediaType.ANIME) viewModel.episodes.observeEpisodes(mediaId).collectAsLazyPagingItems() else null
+    val chapterFlow = remember(mediaId, sort, media?.excludedScanlators) {
+        viewModel.chapters.observeChapters(mediaId, sort).map { page ->
+            page.filter { unit -> unit.scanlator?.let(media?.excludedScanlators.orEmpty()::contains) != true }
+        }
+    }
+    val episodeFlow = remember(mediaId, sort, media?.excludedScanlators) {
+        viewModel.episodes.observeEpisodes(mediaId, sort).map { page ->
+            page.filter { unit -> unit.scanlator?.let(media?.excludedScanlators.orEmpty()::contains) != true }
+        }
+    }
+    val chapters = if (media?.mediaType == MediaType.MANGA) chapterFlow.collectAsLazyPagingItems() else null
+    val episodes = if (media?.mediaType == MediaType.ANIME) episodeFlow.collectAsLazyPagingItems() else null
     Column(Modifier.fillMaxSize()) {
         FolioGlassTopBar(
             title = media?.title ?: "Series",
@@ -612,8 +632,12 @@ fun SeriesDetailScreen(
                 }
             }
         }
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Button(enabled = onReadOrWatch != null, onClick = { onReadOrWatch?.invoke(item) }) { Text(if (item.mediaType == MediaType.MANGA) "Read" else "Watch") }
+            TextButton(enabled = onDownload != null, onClick = { onDownload?.invoke(item) }) { Text("Download all") }
             TextButton(onClick = { viewModel.toggleFavorite(mediaId) }) { Text(if (item.favorite) "Favorited" else "Favorite") }
             TextButton(enabled = onTrack != null, onClick = { onTrack?.invoke(item) }) { Text("Track") }
             TextButton(enabled = onOpenWebView != null, onClick = { onOpenWebView?.invoke(item) }) { Text("WebView") }
@@ -625,20 +649,18 @@ fun SeriesDetailScreen(
             }
         }
         if (chapters != null) {
-            val sorted = sortReadingUnits(
-                chapters.itemSnapshotList.items.filterNot { unit -> unit.scanlator?.let(item.excludedScanlators::contains) == true },
-                sort,
-            )
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(sorted, key = ReadingUnit::id) { unit -> ReadingUnitRow(unit) }
+                items(chapters.itemCount, key = { index -> chapters.peek(index)?.id ?: "chapter-$index" }) { index ->
+                    val unit = chapters[index]
+                    if (unit != null) ReadingUnitRow(unit)
+                }
             }
         } else if (episodes != null) {
-            val sorted = sortReadingUnits(
-                episodes.itemSnapshotList.items.filterNot { unit -> unit.scanlator?.let(item.excludedScanlators::contains) == true },
-                sort,
-            )
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(sorted, key = ReadingUnit::id) { unit -> ReadingUnitRow(unit) }
+                items(episodes.itemCount, key = { index -> episodes.peek(index)?.id ?: "episode-$index" }) { index ->
+                    val unit = episodes[index]
+                    if (unit != null) ReadingUnitRow(unit)
+                }
             }
         }
     }

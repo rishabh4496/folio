@@ -3,6 +3,7 @@ package com.folio.source.bridge
 import com.folio.core.domain.model.AnimeItem
 import com.folio.core.domain.model.EpisodeItem
 import com.folio.core.domain.model.MangaItem
+import com.folio.core.domain.model.SourceKind
 import com.folio.core.domain.model.UnifiedAnimeSource
 import com.folio.core.domain.model.UnifiedMangaSource
 import com.folio.core.domain.repository.ChapterRepository
@@ -40,7 +41,7 @@ class SourceDownloadResolverRegistrar @Inject constructor(
     private val client: Lazy<OkHttpClient>,
 ) {
     fun register(source: UnifiedMangaSource): DownloadPayloadResolver {
-        if (source.descriptor.id == 0L) throw IllegalArgumentException("Local sources do not use remote download resolvers.")
+        require(source.descriptor.kind != SourceKind.LOCAL) { "Local sources do not use remote download resolvers." }
         val resolver = DownloadPayloadResolver { contentKey, _, _ ->
             val (mediaId, chapterId) = parseContentKey(contentKey, "m")
             val media = libraryRepository.observeMedia(mediaId).first() as? MangaItem
@@ -58,7 +59,7 @@ class SourceDownloadResolverRegistrar @Inject constructor(
     }
 
     fun register(source: UnifiedAnimeSource): DownloadPayloadResolver {
-        if (source.descriptor.id == 0L) throw IllegalArgumentException("Local sources do not use remote download resolvers.")
+        require(source.descriptor.kind != SourceKind.LOCAL) { "Local sources do not use remote download resolvers." }
         val resolver = DownloadPayloadResolver { contentKey, offsetBytes, etag ->
             val (mediaId, episodeId) = parseContentKey(contentKey, "a")
             val media = libraryRepository.observeMedia(mediaId).first() as? AnimeItem

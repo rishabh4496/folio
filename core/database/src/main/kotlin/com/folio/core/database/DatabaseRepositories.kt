@@ -127,7 +127,7 @@ class ChapterRepositoryImpl @Inject constructor(
     private val dao: ChapterDao,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
 ) : ChapterRepository {
-    override fun observeChapters(mediaId: Long): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
+    override fun observeChapters(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId, sort.name) }
         .flow.map { page -> page.map(ChapterEntity::toDomain) }.flowOn(dispatcher)
 
     override fun observeUnread(): Flow<PagingData<ChapterItem>> = Pager(PagingConfig(30)) { dao.pagingUnread() }
@@ -150,7 +150,7 @@ class EpisodeRepositoryImpl @Inject constructor(
     private val dao: EpisodeDao,
     @IoDispatcher private val dispatcher: CoroutineDispatcher,
 ) : EpisodeRepository {
-    override fun observeEpisodes(mediaId: Long): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId) }
+    override fun observeEpisodes(mediaId: Long, sort: ReadingUnitSort): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.paging(mediaId, sort.name) }
         .flow.map { page -> page.map(EpisodeEntity::toDomain) }.flowOn(dispatcher)
 
     override fun observeUnseen(): Flow<PagingData<EpisodeItem>> = Pager(PagingConfig(30)) { dao.pagingUnseen() }

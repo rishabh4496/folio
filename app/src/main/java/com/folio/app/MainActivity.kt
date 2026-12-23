@@ -12,6 +12,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -113,24 +115,26 @@ class MainActivity : FragmentActivity() {
             FolioTheme(preset = selectedTheme) {
                 FolioAppLockGate {
                     Surface(modifier = Modifier.fillMaxSize()) {
-                        if (setupComplete) {
-                            FolioNavigation(
-                                activity = this@MainActivity,
-                                sourceManager = unifiedSourceManager,
-                                builtInParserRegistry = builtInParserRegistry,
-                                libraryRepository = libraryRepository,
-                                extensionRepoRepository = repositories,
-                                extensionRepoRefreshState = extensionRepoRefreshCoordinator.state,
-                                onSyncRepositories = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
-                                onImportParserPlugin = ::importParserPlugin,
-                                initialMediaId = pendingWidgetMediaId,
-                            )
-                        } else {
-                            FirstRunSetupWizard(
-                                onComplete = ::finishSetup,
-                                onSkip = ::finishSetup,
-                                onSyncStores = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
-                            )
+                        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            if (setupComplete) {
+                                FolioNavigation(
+                                    activity = this@MainActivity,
+                                    sourceManager = unifiedSourceManager,
+                                    builtInParserRegistry = builtInParserRegistry,
+                                    libraryRepository = libraryRepository,
+                                    extensionRepoRepository = repositories,
+                                    extensionRepoRefreshState = extensionRepoRefreshCoordinator.state,
+                                    onSyncRepositories = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
+                                    onImportParserPlugin = ::importParserPlugin,
+                                    initialMediaId = pendingWidgetMediaId,
+                                )
+                            } else {
+                                FirstRunSetupWizard(
+                                    onComplete = ::finishSetup,
+                                    onSkip = ::finishSetup,
+                                    onSyncStores = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
+                                )
+                            }
                         }
                     }
                 }

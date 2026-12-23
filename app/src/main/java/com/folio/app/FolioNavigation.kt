@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -224,7 +224,7 @@ fun FolioNavigation(
                 }
             },
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().imePadding()) {
                 NavDisplay(
                     modifier = if (isCompact) {
                         Modifier.fillMaxSize().padding(bottom = 88.dp)
@@ -327,6 +327,7 @@ fun FolioNavigation(
                                         )
                                     }
                                 },
+                                onClearSearchResults = { searchResults = emptyList() },
                             )
                         }
                         entry<FolioDestination.Settings> {
@@ -377,7 +378,6 @@ private fun FloatingGlassNavigationBar(
         modifier = modifier
             .then(glassModifier)
             .fillMaxWidth(0.96f)
-            .navigationBarsPadding()
             .padding(bottom = 10.dp),
         shape = RoundedCornerShape(30.dp),
         color = MaterialTheme.colorScheme.surface.copy(

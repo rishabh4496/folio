@@ -15,6 +15,13 @@ class LibraryFilterSortTest {
     }
 
     @Test
+    fun unknownSavedFilterFallsBackToAll() {
+        assertEquals(LibraryFilter.TRACKING, restoreLibraryFilter("TRACKING"))
+        assertEquals(LibraryFilter.ALL, restoreLibraryFilter("REMOVED_FILTER"))
+        assertEquals(LibraryFilter.ALL, restoreLibraryFilter(null))
+    }
+
+    @Test
     fun filtersByMediaAndFavoriteAndSortsUnits() {
         val manga = MangaItem(1, 1, "manga", "Manga", favorite = true)
         val anime = com.folio.core.domain.model.AnimeItem(2, 2, "anime", "Anime")

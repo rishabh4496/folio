@@ -1,9 +1,14 @@
 package com.folio.feature.reader
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,13 +16,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,7 +38,9 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -44,10 +57,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Rect
@@ -60,6 +78,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -107,6 +134,7 @@ fun FolioReaderScreen(
     hingeBounds: Rect? = null,
     autoDualPageSpread: Boolean = false,
     isBookPosture: Boolean = false,
+    onFindRequested: (() -> Unit)? = null,
     onBack: () -> Unit = {},
     onPageChanged: (Int) -> Unit = {},
     onSettingsChanged: (FolioReaderSettings) -> Unit = {},
@@ -115,13 +143,19 @@ fun FolioReaderScreen(
         DefaultFolioReaderPage(page, pageModifier, context, readerAiTransformation)
     },
 ) {
-    var settings by remember(initialSettings) { mutableStateOf(initialSettings) }
-    var currentPage by remember(pages, initialPage) {
+    var settings by rememberSaveable(initialSettings, stateSaver = folioReaderSettingsSaver) {
+        mutableStateOf(initialSettings)
+    }
+    var currentPage by rememberSaveable(pages.map { it.key }, initialPage) {
         mutableIntStateOf(initialPage.coerceInPageIndex(pages.size))
     }
-    var hudVisible by remember { mutableStateOf(true) }
-    var settingsVisible by remember { mutableStateOf(false) }
-    var visualSettingsDirty by remember { mutableStateOf(false) }
+    var chromeState by rememberSaveable(stateSaver = readerChromeStateSaver) {
+        mutableStateOf(ReaderChromeState())
+    }
+    val hudVisible = chromeState.hudVisible
+    val settingsVisible = chromeState.settingsVisible
+    val findUnavailable = chromeState.findUnavailable
+    var visualSettingsDirty by rememberSaveable { mutableStateOf(false) }
     val decodeBudget = remember { ReaderDecodeBudget() }
     val latestOnPageChanged by rememberUpdatedState(onPageChanged)
 
@@ -178,19 +212,60 @@ fun FolioReaderScreen(
         visualSettingsDirty = false
     }
 
+    val hasVerticalHinge = hingeBounds?.let { it.height > it.width } == true
+    val spreadActive = settings.layout == FolioReaderLayout.DUAL_PAGE_SPREAD &&
+        (autoDualPageSpread || isBookPosture || hasVerticalHinge)
+    val rightToLeft = settings.layout == FolioReaderLayout.MANGA_RTL ||
+        (settings.layout == FolioReaderLayout.DUAL_PAGE_SPREAD &&
+            settings.spreadDirection == FolioReaderDirection.RIGHT_TO_LEFT)
+    val spreadSlots = if (spreadActive) 2 else 1
+    val activePageIndex = currentPage.coerceInPageIndex(pages.size)
+    val navigateBy: (Int) -> Unit = { delta ->
+        val destination = (activePageIndex + delta * spreadSlots).coerceInPageIndex(pages.size)
+        currentPage = destination
+        latestOnPageChanged(destination)
+    }
+    val handleTapZone: (FolioReaderTapZone) -> Unit = { zone ->
+        when (zone) {
+            FolioReaderTapZone.CENTER -> chromeState = chromeState.copy(hudVisible = !hudVisible)
+            FolioReaderTapZone.LEFT -> navigateBy(if (rightToLeft) 1 else -1)
+            FolioReaderTapZone.RIGHT -> navigateBy(if (rightToLeft) -1 else 1)
+        }
+    }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .focusRequester(focusRequester)
+            .onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                if (event.isCtrlPressed && event.key == Key.F) {
+                    onFindRequested?.invoke() ?: run { chromeState = chromeState.copy(findUnavailable = true) }
+                    return@onKeyEvent true
+                }
+                if (event.key == Key.Escape) {
+                    when {
+                        settingsVisible -> chromeState = chromeState.copy(settingsVisible = false)
+                        !hudVisible -> chromeState = chromeState.copy(hudVisible = true)
+                        else -> onBack()
+                    }
+                    return@onKeyEvent true
+                }
+                if (settingsVisible) return@onKeyEvent false
+                when (event.key) {
+                    Key.DirectionLeft -> navigateBy(if (rightToLeft) 1 else -1)
+                    Key.DirectionRight -> navigateBy(if (rightToLeft) -1 else 1)
+                    Key.PageUp -> navigateBy(-1)
+                    Key.PageDown, Key.Spacebar -> navigateBy(1)
+                    else -> return@onKeyEvent false
+                }
+                true
+            }
+            .focusable(),
     ) {
-        val hasVerticalHinge = hingeBounds?.let { it.height > it.width } == true
-        val spreadActive = settings.layout == FolioReaderLayout.DUAL_PAGE_SPREAD &&
-            (autoDualPageSpread || isBookPosture || hasVerticalHinge)
-        val rightToLeft = settings.layout == FolioReaderLayout.MANGA_RTL ||
-            (settings.layout == FolioReaderLayout.DUAL_PAGE_SPREAD &&
-                settings.spreadDirection == FolioReaderDirection.RIGHT_TO_LEFT)
-        val spreadSlots = if (spreadActive) 2 else 1
-        val activePageIndex = currentPage.coerceInPageIndex(pages.size)
         val visiblePageKeys = remember(pages, activePageIndex, spreadSlots) {
             if (pages.isEmpty()) {
                 emptySet()
@@ -207,19 +282,6 @@ fun FolioReaderScreen(
                 decodeBudget.touch(it)
             }
             previousVisibleKeys = visiblePageKeys
-        }
-
-        val navigateBy: (Int) -> Unit = { delta ->
-            val destination = (activePageIndex + delta * spreadSlots).coerceInPageIndex(pages.size)
-            currentPage = destination
-            latestOnPageChanged(destination)
-        }
-        val handleTapZone: (FolioReaderTapZone) -> Unit = { zone ->
-            when (zone) {
-                FolioReaderTapZone.CENTER -> hudVisible = !hudVisible
-                FolioReaderTapZone.LEFT -> navigateBy(if (rightToLeft) 1 else -1)
-                FolioReaderTapZone.RIGHT -> navigateBy(if (rightToLeft) -1 else 1)
-            }
         }
 
         ReaderViewport(
@@ -243,17 +305,30 @@ fun FolioReaderScreen(
         if (hudVisible) {
             FolioGlassTopBar(
                 title = mediaTitle,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
                 navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
+                    ReaderActionButton("Back", "Back from reader", onBack)
                 },
                 actions = {
-                    TextButton(onClick = { settingsVisible = true }) { Text("Reader settings") }
+                    ReaderActionButton(
+                        "Find",
+                        if (onFindRequested == null) "Find unavailable: this reader has no text search provider" else "Find in reader",
+                        onClick = {
+                            onFindRequested?.invoke() ?: run { chromeState = chromeState.copy(findUnavailable = true) }
+                        },
+                    )
+                    ReaderActionButton(
+                        "Reader settings",
+                        "Open reader settings",
+                        onClick = { chromeState = chromeState.copy(settingsVisible = true) },
+                    )
                 },
             )
             FolioGlassCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
                 Row(
@@ -261,9 +336,12 @@ fun FolioReaderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(onClick = { navigateBy(-1) }, enabled = activePageIndex > 0) {
-                        Text("‹")
-                    }
+                    ReaderActionButton(
+                        "‹",
+                        "Previous page",
+                        onClick = { navigateBy(-1) },
+                        enabled = activePageIndex > 0,
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = unitTitle,
@@ -277,10 +355,17 @@ fun FolioReaderScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { navigateBy(1) }, enabled = activePageIndex < pages.lastIndex) {
-                        Text("›")
-                    }
-                    TextButton(onClick = { settingsVisible = true }) { Text("Aa") }
+                    ReaderActionButton(
+                        "›",
+                        "Next page",
+                        onClick = { navigateBy(1) },
+                        enabled = activePageIndex < pages.lastIndex,
+                    )
+                    ReaderActionButton(
+                        "Aa",
+                        "Open reading settings",
+                        onClick = { chromeState = chromeState.copy(settingsVisible = true) },
+                    )
                 }
             }
         }
@@ -289,9 +374,23 @@ fun FolioReaderScreen(
             FolioReaderSettingsSheet(
                 settings = settings,
                 currentPage = pages.getOrNull(activePageIndex),
-                onDismiss = { settingsVisible = false },
+                onDismiss = { chromeState = chromeState.copy(settingsVisible = false) },
                 onSettingsChange = { next, persistVisual -> updateSettings(next, persistVisual) },
                 onOcrRequested = onOcrRequested,
+            )
+        }
+        if (findUnavailable) {
+            AlertDialog(
+                onDismissRequest = { chromeState = chromeState.copy(findUnavailable = false) },
+                title = { Text("Find in reader") },
+                text = { Text("Page text search is unavailable because this reader session has no search provider.") },
+                confirmButton = {
+                    ReaderActionButton(
+                        "OK",
+                        "Close find information",
+                        onClick = { chromeState = chromeState.copy(findUnavailable = false) },
+                    )
+                },
             )
         }
     }
@@ -645,13 +744,25 @@ private fun ReaderPagePlaceholder(page: FolioReaderPage, modifier: Modifier, con
         }
         Row(Modifier.fillMaxSize()) {
             Box(
-                modifier = Modifier.weight(1f).fillMaxSize().clickable { context.onTapZone(FolioReaderTapZone.LEFT) },
+                modifier = Modifier.weight(1f).fillMaxSize().clickable(
+                    role = Role.Button,
+                    onClickLabel = "Activate left page zone",
+                ) { context.onTapZone(FolioReaderTapZone.LEFT) }
+                    .semantics { contentDescription = "Left page navigation zone" },
             )
             Box(
-                modifier = Modifier.weight(1f).fillMaxSize().clickable { context.onTapZone(FolioReaderTapZone.CENTER) },
+                modifier = Modifier.weight(1f).fillMaxSize().clickable(
+                    role = Role.Button,
+                    onClickLabel = "Toggle reader controls",
+                ) { context.onTapZone(FolioReaderTapZone.CENTER) }
+                    .semantics { contentDescription = "Reader controls toggle zone" },
             )
             Box(
-                modifier = Modifier.weight(1f).fillMaxSize().clickable { context.onTapZone(FolioReaderTapZone.RIGHT) },
+                modifier = Modifier.weight(1f).fillMaxSize().clickable(
+                    role = Role.Button,
+                    onClickLabel = "Activate right page zone",
+                ) { context.onTapZone(FolioReaderTapZone.RIGHT) }
+                    .semantics { contentDescription = "Right page navigation zone" },
             )
         }
     }
@@ -669,8 +780,18 @@ private fun FolioReaderSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
                 .heightIn(max = 720.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -679,7 +800,7 @@ private fun FolioReaderSettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Reader controls", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onDismiss) { Text("Done") }
+                ReaderActionButton("Done", "Close reader settings", onDismiss)
             }
             Text("Page flow", style = MaterialTheme.typography.titleMedium)
             ReaderPillRow(
@@ -802,7 +923,9 @@ private fun FolioReaderSettingsSheet(
             Button(
                 onClick = { currentPage?.let(onOcrRequested) },
                 enabled = currentPage != null,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                    contentDescription = "Recognize text on the current page"
+                },
             ) {
                 Text("Recognize text on this page")
             }
@@ -836,6 +959,36 @@ private fun <T> ReaderPillRow(
 }
 
 @Composable
+private fun ReaderActionButton(
+    text: String,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val pointerInteractions = remember { MutableInteractionSource() }
+    val hovered by pointerInteractions.collectIsHoveredAsState()
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .hoverable(pointerInteractions)
+            .then(
+                if (focused || hovered) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
+            .semantics { contentDescription = description },
+    ) {
+        Text(text)
+    }
+}
+
+@Composable
 private fun ReaderSlider(
     label: String,
     value: Float,
@@ -850,6 +1003,7 @@ private fun ReaderSlider(
         Text("$label · $shownValue", style = MaterialTheme.typography.labelLarge)
         Slider(
             state = sliderState,
+            modifier = Modifier.semantics { contentDescription = label },
             onValueChange = { updated ->
                 sliderState.value = updated
                 onValueChange(updated)
@@ -866,11 +1020,93 @@ private fun ReaderSettingSwitch(label: String, checked: Boolean, onCheckedChange
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }
 
-private fun Int.coerceInPageIndex(pageCount: Int): Int = if (pageCount <= 0) 0 else coerceIn(0, pageCount - 1)
+internal fun Int.coerceInPageIndex(pageCount: Int): Int = if (pageCount <= 0) 0 else coerceIn(0, pageCount - 1)
+
+internal data class ReaderChromeState(
+    val hudVisible: Boolean = true,
+    val settingsVisible: Boolean = false,
+    val findUnavailable: Boolean = false,
+)
+
+internal val readerChromeStateSaver = mapSaver(
+    save = { state ->
+        mapOf(
+            "hudVisible" to state.hudVisible,
+            "settingsVisible" to state.settingsVisible,
+            "findUnavailable" to state.findUnavailable,
+        )
+    },
+    restore = { saved ->
+        ReaderChromeState(
+            hudVisible = saved["hudVisible"] as? Boolean ?: true,
+            settingsVisible = saved["settingsVisible"] as? Boolean ?: false,
+            findUnavailable = saved["findUnavailable"] as? Boolean ?: false,
+        )
+    },
+)
+
+internal val folioReaderSettingsSaver = mapSaver(
+    save = { settings ->
+        mapOf(
+            "layout" to settings.layout.name,
+            "spreadDirection" to settings.spreadDirection.name,
+            "visualPreset" to settings.visualPreset.name,
+            "brightness" to settings.brightness,
+            "contrast" to settings.contrast,
+            "gamma" to settings.gamma,
+            "blackLevel" to settings.blackLevel,
+            "sepia" to settings.sepia,
+            "inverted" to settings.inverted,
+            "customRed" to settings.customRgba.red,
+            "customGreen" to settings.customRgba.green,
+            "customBlue" to settings.customRgba.blue,
+            "customAlpha" to settings.customRgba.alpha,
+            "eInkMode" to settings.eInkMode,
+            "autoScroll" to settings.autoScroll,
+            "autoScrollSpeed" to settings.autoScrollSpeed,
+            "borderCrop" to settings.borderCrop,
+            "preloadOnlyOnWifi" to settings.preloadOnlyOnWifi,
+        )
+    },
+    restore = { saved ->
+        FolioReaderSettings(
+            layout = saved.savedEnum("layout", FolioReaderLayout.MANGA_RTL),
+            spreadDirection = saved.savedEnum("spreadDirection", FolioReaderDirection.RIGHT_TO_LEFT),
+            visualPreset = saved.savedEnum("visualPreset", FolioReaderVisualPreset.AUTO_HARDWARE_BOOST),
+            brightness = saved.savedFloat("brightness", 0f),
+            contrast = saved.savedFloat("contrast", 1f),
+            gamma = saved.savedFloat("gamma", 1f),
+            blackLevel = saved.savedFloat("blackLevel", 0f),
+            sepia = saved.savedFloat("sepia", 0f),
+            inverted = saved["inverted"] as? Boolean ?: false,
+            customRgba = FolioReaderRgba(
+                red = saved.savedFloat("customRed", 0.28f),
+                green = saved.savedFloat("customGreen", 0.13f),
+                blue = saved.savedFloat("customBlue", 0.04f),
+                alpha = saved.savedFloat("customAlpha", 0.18f),
+            ),
+            eInkMode = saved["eInkMode"] as? Boolean ?: false,
+            autoScroll = saved["autoScroll"] as? Boolean ?: false,
+            autoScrollSpeed = saved.savedFloat("autoScrollSpeed", 48f),
+            borderCrop = saved["borderCrop"] as? Boolean ?: false,
+            preloadOnlyOnWifi = saved["preloadOnlyOnWifi"] as? Boolean ?: true,
+        )
+    },
+)
+
+private inline fun <reified T : Enum<T>> Map<String, Any?>.savedEnum(key: String, default: T): T =
+    (this[key] as? String)?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
+
+private fun Map<String, Any?>.savedFloat(key: String, default: Float): Float =
+    (this[key] as? Number)?.toFloat() ?: default
 
 private fun FolioReaderSettings.toVisualSettingsJson(): String = org.json.JSONObject()
     .put("visualPreset", visualPreset.name)

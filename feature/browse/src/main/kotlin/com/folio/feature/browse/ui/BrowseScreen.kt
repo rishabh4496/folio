@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -20,14 +23,26 @@ import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.folio.core.designsystem.component.FolioGlassCard
 import com.folio.core.designsystem.component.FolioGlassTopBar
@@ -63,17 +78,62 @@ fun BrowseScreen(
     onUpdateExtension: ((BrowseExtensionListing) -> Unit)? = null,
     onUninstallExtension: ((BrowseExtensionListing) -> Unit)? = null,
     onSearch: (String, Set<String>, Set<SourceContentRating>) -> Unit = { _, _, _ -> },
+    onClearSearchResults: () -> Unit = {},
     onMigrate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var selectedTab by remember { mutableStateOf(BrowseTab.BuiltIn) }
+    var selectedTab by rememberSaveable { mutableStateOf(BrowseTab.BuiltIn) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchLanguageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var searchRatingNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var extensionQuery by rememberSaveable { mutableStateOf("") }
+    var extensionLanguageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var extensionRatingNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val rootFocusRequester = remember { FocusRequester() }
+    val searchFocusRequester = remember { FocusRequester() }
+    var focusSearchAfterSwitch by remember { mutableStateOf(false) }
     var repositories by remember { mutableStateOf(emptyList<ExtensionRepo>()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(extensionRepoRepository) {
         extensionRepoRepository?.observeRepositories()?.collect { repositories = it }
     }
+    LaunchedEffect(Unit) {
+        rootFocusRequester.requestFocus()
+    }
+    LaunchedEffect(selectedTab, focusSearchAfterSwitch) {
+        if (selectedTab == BrowseTab.Search && focusSearchAfterSwitch) {
+            searchFocusRequester.requestFocus()
+            focusSearchAfterSwitch = false
+        }
+    }
 
-    Column(modifier.fillMaxSize()) {
+    Column(
+        modifier.fillMaxSize()
+            .imePadding()
+            .focusRequester(rootFocusRequester)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when {
+                    event.isCtrlPressed && event.key == Key.F -> {
+                        selectedTab = BrowseTab.Search
+                        focusSearchAfterSwitch = true
+                        true
+                    }
+                    event.key == Key.Escape && selectedTab == BrowseTab.Search -> {
+                        if (searchQuery.isNotEmpty()) {
+                            searchQuery = ""
+                            onClearSearchResults()
+                        } else {
+                            selectedTab = BrowseTab.BuiltIn
+                            focusSearchAfterSwitch = false
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            },
+    ) {
         FolioGlassTopBar("Discover")
         PrimaryTabRow(selectedTabIndex = BrowseTab.entries.indexOf(selectedTab)) {
             BrowseTab.entries.forEach { tab ->
@@ -99,8 +159,25 @@ fun BrowseScreen(
                 onAdd = { repository -> scope.launch { extensionRepoRepository?.save(repository) } },
                 onRemove = { id -> scope.launch { extensionRepoRepository?.delete(id) } },
                 onReset = { scope.launch { extensionRepoRepository?.resetDefaults() } },
+                query = extensionQuery,
+                onQueryChange = { extensionQuery = it },
+                selectedLanguages = extensionLanguageNames,
+                onLanguagesChange = { extensionLanguageNames = it },
+                selectedRatingNames = extensionRatingNames,
+                onRatingNamesChange = { extensionRatingNames = it },
             )
-            BrowseTab.Search -> GlobalSearchTab(descriptors, searchResults, onSearch)
+            BrowseTab.Search -> GlobalSearchTab(
+                descriptors = descriptors,
+                results = searchResults,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                selectedLanguageNames = searchLanguageNames,
+                onLanguageNamesChange = { searchLanguageNames = it },
+                selectedRatingNames = searchRatingNames,
+                onRatingNamesChange = { searchRatingNames = it },
+                focusRequester = searchFocusRequester,
+                onSearch = onSearch,
+            )
             BrowseTab.Migrate -> MigrationTab(onMigrate)
         }
     }
@@ -155,21 +232,29 @@ private fun ExtensionStoresTab(
     onAdd: (ExtensionRepo) -> Unit,
     onRemove: (Long) -> Unit,
     onReset: () -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selectedLanguages: List<String>,
+    onLanguagesChange: (List<String>) -> Unit,
+    selectedRatingNames: List<String>,
+    onRatingNamesChange: (List<String>) -> Unit,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var removeId by remember { mutableStateOf<Long?>(null) }
     var uninstallTarget by remember { mutableStateOf<BrowseExtensionListing?>(null) }
-    var listingQuery by remember { mutableStateOf("") }
-    var selectedLanguages by remember { mutableStateOf(emptySet<String>()) }
-    var selectedRatings by remember { mutableStateOf(emptySet<SourceContentRating>()) }
     val languages = extensionListings.map(BrowseExtensionListing::language).distinct().sorted()
-    val visibleListings = filterExtensionListings(extensionListings, listingQuery, selectedLanguages, selectedRatings)
+    val visibleListings = filterExtensionListings(
+        extensionListings,
+        query,
+        selectedLanguages.toSet(),
+        selectedRatingNames.toRatingSet(),
+    )
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showAddDialog = true }, enabled = repositoryAvailable) { Text("Add repository") }
-                OutlinedButton(onClick = onReset, enabled = repositoryAvailable) { Text("Reset defaults") }
-                OutlinedButton(onClick = { onRefresh?.invoke() }, enabled = onRefresh != null && !extensionLoading) {
+                Button(onClick = { showAddDialog = true }, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add repository") }
+                OutlinedButton(onClick = onReset, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset defaults") }
+                OutlinedButton(onClick = { onRefresh?.invoke() }, enabled = onRefresh != null && !extensionLoading, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (extensionLoading) "Refreshing…" else "Refresh stores")
                 }
             }
@@ -194,8 +279,8 @@ private fun ExtensionStoresTab(
         item {
             Text("Extensions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             OutlinedTextField(
-                value = listingQuery,
-                onValueChange = { listingQuery = it },
+                value = query,
+                onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 label = { Text("Filter extensions") },
                 singleLine = true,
@@ -204,15 +289,15 @@ private fun ExtensionStoresTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     languages.take(5).forEach { language ->
                         FilterChip(language in selectedLanguages, {
-                            selectedLanguages = selectedLanguages.toggle(language)
+                            onLanguagesChange(selectedLanguages.toggle(language))
                         }, label = { Text(language) })
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SourceContentRating.entries.forEach { rating ->
-                    FilterChip(rating in selectedRatings, {
-                        selectedRatings = selectedRatings.toggle(rating)
+                    FilterChip(rating.name in selectedRatingNames, {
+                        onRatingNamesChange(selectedRatingNames.toggle(rating.name))
                     }, label = { Text(rating.name.lowercase()) })
                 }
             }
@@ -343,23 +428,30 @@ private fun AddRepositoryDialog(onDismiss: () -> Unit, onAdd: (ExtensionRepo) ->
 private fun GlobalSearchTab(
     descriptors: List<UnifiedSourceDescriptor>,
     results: List<GlobalSearchHit>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selectedLanguageNames: List<String>,
+    onLanguageNamesChange: (List<String>) -> Unit,
+    selectedRatingNames: List<String>,
+    onRatingNamesChange: (List<String>) -> Unit,
+    focusRequester: FocusRequester,
     onSearch: (String, Set<String>, Set<SourceContentRating>) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    var selectedLanguages by remember { mutableStateOf(emptySet<String>()) }
-    var selectedRatings by remember { mutableStateOf(emptySet<SourceContentRating>()) }
     val languages = descriptors.map(UnifiedSourceDescriptor::language).distinct().take(8)
+    val submitSearch = { onSearch(query, selectedLanguageNames.toSet(), selectedRatingNames.toRatingSet()) }
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 label = { Text("Search all enabled sources") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
             )
             Button(
-                onClick = { onSearch(query, selectedLanguages, selectedRatings) },
+                onClick = submitSearch,
                 enabled = query.isNotBlank(),
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text("Search sources") }
@@ -367,23 +459,23 @@ private fun GlobalSearchTab(
                 Text("Languages", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     languages.take(4).forEach { language ->
-                        FilterChip(language in selectedLanguages, {
-                            selectedLanguages = selectedLanguages.toggle(language)
+                        FilterChip(language in selectedLanguageNames, {
+                            onLanguageNamesChange(selectedLanguageNames.toggle(language))
                         }, label = { Text(language) })
                     }
                 }
                 if (languages.size > 4) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     languages.drop(4).forEach { language ->
-                        FilterChip(language in selectedLanguages, {
-                            selectedLanguages = selectedLanguages.toggle(language)
+                        FilterChip(language in selectedLanguageNames, {
+                            onLanguageNamesChange(selectedLanguageNames.toggle(language))
                         }, label = { Text(language) })
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SourceContentRating.entries.forEach { rating ->
-                    FilterChip(rating in selectedRatings, {
-                        selectedRatings = selectedRatings.toggle(rating)
+                    FilterChip(rating.name in selectedRatingNames, {
+                        onRatingNamesChange(selectedRatingNames.toggle(rating.name))
                     }, label = { Text(rating.name.lowercase()) })
                 }
             }
@@ -413,3 +505,9 @@ private fun EmptyBrowseCard(message: String) {
 }
 
 private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
+
+private fun <T> List<T>.toggle(value: T): List<T> = if (value in this) this - value else this + value
+
+private fun List<String>.toRatingSet(): Set<SourceContentRating> = mapNotNull { name ->
+    SourceContentRating.entries.firstOrNull { it.name == name }
+}.toSet()

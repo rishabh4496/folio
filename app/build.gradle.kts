@@ -4,7 +4,20 @@ plugins {
 }
 
 android {
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = "0.0.1-alpha16"
+            targetVariants.add("standardDebug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation(libs.compose.screenshot.validation.api)
+            }
+        }
+    }
     flavorDimensions += "playerEngine"
     productFlavors {
         create("standard") {
@@ -57,6 +70,10 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.junit4)
     testImplementation(libs.robolectric)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.window.testing)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     implementation(projects.core.common)

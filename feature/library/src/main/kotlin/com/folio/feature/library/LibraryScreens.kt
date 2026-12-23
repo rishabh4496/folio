@@ -4,11 +4,17 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -17,7 +23,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -34,13 +43,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -71,14 +84,15 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -111,6 +125,9 @@ fun LibraryFilter.isAvailable(): Boolean = when (this) {
     LibraryFilter.DOWNLOADED, LibraryFilter.COMPLETED -> false
 }
 
+internal fun restoreLibraryFilter(value: String?): LibraryFilter =
+    value?.let { runCatching { LibraryFilter.valueOf(it) }.getOrNull() } ?: LibraryFilter.ALL
+
 fun sortReadingUnits(items: List<ReadingUnit>, sort: ChapterSort): List<ReadingUnit> = when (sort) {
     ChapterSort.SOURCE_ORDER -> items.sortedByDescending(ReadingUnit::sourceOrder)
     ChapterSort.CHAPTER_NUMBER -> items.sortedWith(
@@ -135,19 +152,20 @@ class LibraryViewModel @Inject constructor(
     private val historyRepository: HistoryRepository,
     private val categoryRepository: CategoryRepository,
     private val trackingRepository: TrackingRepository,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
-    private val _query = MutableStateFlow("")
-    val query = _query.asStateFlow()
-    private val _filter = MutableStateFlow(LibraryFilter.ALL)
-    val filter = _filter.asStateFlow()
-    private val _categoryId = MutableStateFlow<Long?>(null)
-    val categoryId = _categoryId.asStateFlow()
+    val query: StateFlow<String> = savedStateHandle.getStateFlow(KEY_QUERY, "")
+    private val filterName: StateFlow<String> = savedStateHandle.getStateFlow(KEY_FILTER, LibraryFilter.ALL.name)
+    val filter: StateFlow<LibraryFilter> = filterName
+        .map(::restoreLibraryFilter)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LibraryFilter.ALL)
+    val categoryId: StateFlow<Long?> = savedStateHandle.getStateFlow(KEY_CATEGORY_ID, null)
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     val media: Flow<PagingData<MediaItem>> = combine(
-        _query.debounce(150).distinctUntilChanged(),
-        _filter,
-        _categoryId,
+        query.debounce(150).distinctUntilChanged(),
+        filter,
+        categoryId,
         trackingRepository.observeTrackedMediaIds(),
     ) { query, filter, categoryId, trackedMediaIds -> LibraryQueryState(query, filter, categoryId, trackedMediaIds) }
         .flatMapLatest { (query, filter, categoryId, trackedMediaIds) ->
@@ -174,9 +192,9 @@ class LibraryViewModel @Inject constructor(
     fun categoryMediaIds(categoryId: Long?): Flow<Set<Long>?> =
         categoryId?.let { id -> categoryRepository.observeMediaIds(id).map { it } } ?: flowOf(null)
 
-    fun setQuery(value: String) { _query.value = value }
-    fun setFilter(value: LibraryFilter) { _filter.value = value }
-    fun setCategory(categoryId: Long?) { _categoryId.value = categoryId }
+    fun setQuery(value: String) { savedStateHandle[KEY_QUERY] = value }
+    fun setFilter(value: LibraryFilter) { savedStateHandle[KEY_FILTER] = value.name }
+    fun setCategory(categoryId: Long?) { savedStateHandle[KEY_CATEGORY_ID] = categoryId }
     fun createCategory(name: String) {
         viewModelScope.launch {
             val cleanName = name.trim()
@@ -205,6 +223,12 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { historyRepository.remove(history) }
     }
     fun media(mediaId: Long): Flow<MediaItem?> = libraryRepository.observeMedia(mediaId)
+
+    private companion object {
+        const val KEY_QUERY = "library.query"
+        const val KEY_FILTER = "library.filter"
+        const val KEY_CATEGORY_ID = "library.category"
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -223,16 +247,17 @@ fun LibraryScreen(
     val categoryId by viewModel.categoryId.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle(emptyList())
     val media = viewModel.media.collectAsLazyPagingItems()
-    var minPosterWidth by remember { mutableIntStateOf(148) }
+    var minPosterWidth by rememberSaveable { mutableIntStateOf(148) }
     val selected = remember { mutableStateOf<Set<Long>>(emptySet()) }
     val selectedMedia = remember { mutableStateOf<Map<Long, MediaItem>>(emptyMap()) }
     var confirmRemove by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
-    var showCreateCategory by remember { mutableStateOf(false) }
-    var newCategoryName by remember { mutableStateOf("") }
+    var showCreateCategory by rememberSaveable { mutableStateOf(false) }
+    var newCategoryName by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().imePadding(),
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             FolioGlassTopBar(
                 title = if (selected.value.isEmpty()) "Library" else "${selected.value.size} selected",
@@ -241,10 +266,10 @@ fun LibraryScreen(
                         TextButton(onClick = { confirmRemove = true }) { Text("Remove") }
                     } else {
                         IconButton(onClick = { minPosterWidth = (minPosterWidth - 12).coerceAtLeast(124) }) {
-                            Text("−", style = MaterialTheme.typography.titleMedium)
+                            Icon(Icons.Filled.Remove, contentDescription = "Decrease cover size")
                         }
                         IconButton(onClick = { minPosterWidth = (minPosterWidth + 12).coerceAtMost(196) }) {
-                            Text("+", style = MaterialTheme.typography.titleMedium)
+                            Icon(Icons.Filled.Add, contentDescription = "Increase cover size")
                         }
                     }
                 },
@@ -318,25 +343,37 @@ fun LibraryScreen(
                         val item = media[index] ?: return@items
                         val isSelected = item.id in selected.value
                         FolioGlassCard(
-                            modifier = Modifier.combinedClickable(
-                                onClick = {
-                                    if (selected.value.isEmpty()) onOpen?.invoke(item)
-                                    else {
-                                        selected.value = if (isSelected) selected.value - item.id else selected.value + item.id
-                                        selectedMedia.value = if (isSelected) selectedMedia.value - item.id else selectedMedia.value + (item.id to item)
-                                    }
-                                },
-                                onLongClick = {
-                                    selected.value = selected.value + item.id
-                                    selectedMedia.value = selectedMedia.value + (item.id to item)
-                                },
-                            ),
+                            modifier = Modifier
+                                .semantics { this.selected = isSelected }
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selected.value.isEmpty()) onOpen?.invoke(item)
+                                        else {
+                                            selected.value = if (isSelected) selected.value - item.id else selected.value + item.id
+                                            selectedMedia.value = if (isSelected) selectedMedia.value - item.id else selectedMedia.value + (item.id to item)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        selected.value = selected.value + item.id
+                                        selectedMedia.value = selectedMedia.value + (item.id to item)
+                                    },
+                                ),
                         ) {
-                            FolioCoverPoster(
-                                title = item.title,
-                                modifier = Modifier.fillMaxWidth(),
-                                painter = item.thumbnailUrl?.let { rememberAsyncImagePainter(it) },
-                            )
+                            Box(Modifier.fillMaxWidth()) {
+                                FolioCoverPoster(
+                                    title = item.title,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    painter = item.thumbnailUrl?.let { rememberAsyncImagePainter(it) },
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
                             Text(
                                 text = item.title,
                                 modifier = Modifier.padding(top = 8.dp),
@@ -476,12 +513,12 @@ private fun UnreadLibraryRow(
 fun UpdatesScreen(viewModel: LibraryViewModel = hiltViewModel()) {
     val unreadChapters = viewModel.chapters.observeUnread().collectAsLazyPagingItems()
     val unseenEpisodes = viewModel.episodes.observeUnseen().collectAsLazyPagingItems()
-    var showAnime by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
+    var showAnime by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         FolioGlassTopBar("Updates")
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FolioMediaScopePill("Manga", !showAnime, onClick = { showAnime = false })
-            FolioMediaScopePill("Anime", showAnime, onClick = { showAnime = true })
+            FolioMediaScopePill("Manga", !showAnime, modifier = Modifier.heightIn(min = 48.dp), onClick = { showAnime = false })
+            FolioMediaScopePill("Anime", showAnime, modifier = Modifier.heightIn(min = 48.dp), onClick = { showAnime = true })
         }
         if (showAnime) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
@@ -513,7 +550,7 @@ fun HistoryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val history by viewModel.recentHistory.collectAsStateWithLifecycle(emptyList())
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val visibleHistory = remember(history, query) {
         history.filter { item ->
             query.isBlank() || item.mediaId.toString().contains(query, true) ||
@@ -524,7 +561,8 @@ fun HistoryScreen(
         visibleHistory.groupBy { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(it.lastReadEpochMs)) }
     }
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = { FolioGlassTopBar("History") },
         floatingActionButton = {
             visibleHistory.firstOrNull()?.takeIf { onResume != null }?.let { item ->
@@ -586,7 +624,7 @@ fun SeriesDetailScreen(
     viewModel: LibraryViewModel = hiltViewModel(key = "series-$mediaId"),
 ) {
     val media by viewModel.media(mediaId).collectAsStateWithLifecycle(null)
-    var sort by remember { mutableStateOf(ChapterSort.SOURCE_ORDER) }
+    var sort by rememberSaveable(mediaId) { mutableStateOf(ChapterSort.SOURCE_ORDER) }
     val chapterFlow = remember(mediaId, sort, media?.excludedScanlators) {
         viewModel.chapters.observeChapters(mediaId, sort).map { page ->
             page.filter { unit -> unit.scanlator?.let(media?.excludedScanlators.orEmpty()::contains) != true }
@@ -599,7 +637,7 @@ fun SeriesDetailScreen(
     }
     val chapters = if (media?.mediaType == MediaType.MANGA) chapterFlow.collectAsLazyPagingItems() else null
     val episodes = if (media?.mediaType == MediaType.ANIME) episodeFlow.collectAsLazyPagingItems() else null
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         FolioGlassTopBar(
             title = media?.title ?: "Series",
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },

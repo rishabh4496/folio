@@ -20,3 +20,8 @@ keystore.properties
 /scratch-screenshots/
 **/screenshots/
 *.screenshot.png
+!app/src/screenshotTest/kotlin/app/folio/reader/screenshots/
+!app/src/screenshotTest/kotlin/app/folio/reader/screenshots/**
+!app/src/screenshotTestDefaultStandardDebug/
+!app/src/screenshotTestDefaultStandardDebug/reference/
+!app/src/screenshotTestDefaultStandardDebug/reference/**

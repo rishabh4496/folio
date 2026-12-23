@@ -9,15 +9,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -38,12 +50,25 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,10 +174,44 @@ fun PlayerScreen(
     val fadeMultiplier = state.sleepTimerRemainingMillis
         ?.let(PlayerSleepTimer::fadeMultiplier)
         ?: 1f
-    var controlsVisible by remember { mutableStateOf(true) }
-    var controlsLocked by remember { mutableStateOf(false) }
-    var unlockPromptVisible by remember { mutableStateOf(false) }
-    var visualTuningVisible by remember { mutableStateOf(false) }
+    var controlsVisible by rememberSaveable { mutableStateOf(true) }
+    var controlsLocked by rememberSaveable { mutableStateOf(false) }
+    var unlockPromptVisible by rememberSaveable { mutableStateOf(false) }
+    var visualTuningVisible by rememberSaveable { mutableStateOf(false) }
+    val keyboardFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(keyboardFocusRequester) { keyboardFocusRequester.requestFocus() }
+    val keyboardModifier = Modifier
+        .focusRequester(keyboardFocusRequester)
+        .onKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown || (event.isCtrlPressed && event.key == Key.F)) {
+                return@onKeyEvent false
+            }
+            if (controlsLocked) {
+                if (event.key == Key.Escape) {
+                    unlockPromptVisible = true
+                    return@onKeyEvent true
+                }
+                return@onKeyEvent false
+            }
+            if (visualTuningVisible) {
+                if (event.key == Key.Escape) {
+                    visualTuningVisible = false
+                    return@onKeyEvent true
+                }
+                return@onKeyEvent false
+            }
+            when (event.key) {
+                Key.DirectionLeft -> currentCallbacks.onSeekBy(-DOUBLE_TAP_SEEK_MILLIS)
+                Key.DirectionRight -> currentCallbacks.onSeekBy(DOUBLE_TAP_SEEK_MILLIS)
+                Key.Spacebar -> currentCallbacks.onPlayPause()
+                Key.PageUp -> currentCallbacks.onPrevious()
+                Key.PageDown -> currentCallbacks.onNext()
+                Key.Escape -> currentCallbacks.onBack()
+                else -> return@onKeyEvent false
+            }
+            true
+        }
+        .focusable()
 
     LaunchedEffect(fadeMultiplier) {
         onSleepTimerFadeMultiplier(fadeMultiplier)
@@ -233,7 +292,7 @@ fun PlayerScreen(
     }
 
     if (posture.usesSeparateControlDeck()) {
-        Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
+        Column(modifier = modifier.then(keyboardModifier).fillMaxSize().background(Color.Black)) {
             Box(modifier = Modifier.weight(if (controlsLocked) 1f else 0.58f).fillMaxWidth()) {
                 surface()
                 if (!controlsLocked) {
@@ -243,7 +302,7 @@ fun PlayerScreen(
                         isEInk = isEInk,
                         glassDensity = glassDensity,
                         averageFrameTimeMillis = averageFrameTimeMillis,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
                     )
                     CenterControls(
                         state = state,
@@ -278,12 +337,17 @@ fun PlayerScreen(
                     averageFrameTimeMillis = averageFrameTimeMillis,
                     onLock = { controlsLocked = true },
                     onOpenVisualTuning = { visualTuningVisible = true },
-                    modifier = Modifier.weight(0.42f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }
     } else {
-        Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+        Box(modifier = modifier.then(keyboardModifier).fillMaxSize().background(Color.Black)) {
             surface()
             AnimatedVisibility(
                 visible = controlsVisible && !controlsLocked,
@@ -298,7 +362,7 @@ fun PlayerScreen(
                         isEInk = isEInk,
                         glassDensity = glassDensity,
                         averageFrameTimeMillis = averageFrameTimeMillis,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+                        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp),
                     )
                     CenterControls(
                         state = state,
@@ -320,7 +384,11 @@ fun PlayerScreen(
                             controlsVisible = false
                         },
                         onOpenVisualTuning = { visualTuningVisible = true },
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(16.dp),
                     )
                 }
             }
@@ -371,7 +439,7 @@ private fun PlayerTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = callbacks.onBack) { Text("Back") }
+            PlayerButton("Back", callbacks.onBack, accessibilityLabel = "Back from player")
             Column(modifier = Modifier.weight(1f)) {
                 Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                 state.subtitle?.let {
@@ -430,9 +498,17 @@ private fun CenterControls(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             PlayerButton("Previous", callbacks.onPrevious)
-            PlayerButton("−10", { callbacks.onSeekBy(-DOUBLE_TAP_SEEK_MILLIS) })
+            PlayerButton(
+                "−10",
+                { callbacks.onSeekBy(-DOUBLE_TAP_SEEK_MILLIS) },
+                accessibilityLabel = "Seek backward 10 seconds",
+            )
             PlayerButton(if (state.isPlaying) "Pause" else "Play", callbacks.onPlayPause, emphasized = true)
-            PlayerButton("+10", { callbacks.onSeekBy(DOUBLE_TAP_SEEK_MILLIS) })
+            PlayerButton(
+                "+10",
+                { callbacks.onSeekBy(DOUBLE_TAP_SEEK_MILLIS) },
+                accessibilityLabel = "Seek forward 10 seconds",
+            )
             PlayerButton("Next", callbacks.onNext)
         }
     }
@@ -467,10 +543,22 @@ private fun PlayerControlDeck(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = onOpenVisualTuning) { Text("Visual tuning") }
+                TextButton(
+                    onClick = onOpenVisualTuning,
+                    modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()
+                        .semantics { contentDescription = "Open visual tuning" },
+                ) { Text("Visual tuning") }
                 FolioCastButton(castPlayer)
-                TextButton(onClick = callbacks.onEnterPictureInPicture) { Text("PiP") }
-                TextButton(onClick = onLock) { Text("Lock") }
+                TextButton(
+                    onClick = callbacks.onEnterPictureInPicture,
+                    modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()
+                        .semantics { contentDescription = "Enter picture in picture" },
+                ) { Text("PiP") }
+                TextButton(
+                    onClick = onLock,
+                    modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()
+                        .semantics { contentDescription = "Lock player controls" },
+                ) { Text("Lock") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -504,9 +592,17 @@ fun FolioCastButton(
     modifier: Modifier = Modifier,
 ) {
     if (castPlayer != null) {
-        MediaRouteButton(modifier = modifier)
+        MediaRouteButton(
+            modifier = modifier.heightIn(min = 48.dp).playerFocusRing()
+                .semantics { contentDescription = "Choose cast device" },
+        )
     } else {
-        TextButton(onClick = {}, enabled = false, modifier = modifier) {
+        TextButton(
+            onClick = {},
+            enabled = false,
+            modifier = modifier.heightIn(min = 48.dp).playerFocusRing()
+                .semantics { contentDescription = "Cast unavailable" },
+        ) {
             Text("Cast unavailable")
         }
     }
@@ -532,7 +628,7 @@ private fun UnlockControlsPrompt(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Controls locked")
-            TextButton(onClick = onUnlock) { Text("Unlock") }
+            PlayerButton("Unlock", onUnlock, accessibilityLabel = "Unlock player controls")
         }
     }
 }
@@ -547,7 +643,19 @@ private fun VisualTuningSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                        onDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text("Visual tuning", style = MaterialTheme.typography.titleLarge)
@@ -570,6 +678,7 @@ private fun VisualTuningSheet(
             }
             Slider(
                 state = sliderState,
+                modifier = Modifier.semantics { contentDescription = "Original to enhanced split position" },
                 onValueChange = {
                     sliderState.value = it
                     onComparisonSplitChanged(it)
@@ -595,6 +704,10 @@ private fun PlayerSeekBar(state: PlayerUiState, callbacks: PlayerCallbacks) {
         }
         Slider(
             state = sliderState,
+            modifier = Modifier.semantics {
+                contentDescription = "Playback position"
+                stateDescription = "${formatPlayerTime(shownPosition)} of ${formatPlayerTime(duration)}"
+            },
             onValueChange = { value ->
                 sliderState.value = value
                 isScrubbing = true
@@ -632,7 +745,12 @@ private fun TrackSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }, enabled = options.isNotEmpty() || allowOff) {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = options.isNotEmpty() || allowOff,
+            modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()
+                .semantics { contentDescription = "$label track selection" },
+        ) {
             val selected = options.firstOrNull { it.id == selectedId }?.label
             Text(selected ?: label, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -663,7 +781,11 @@ private fun TrackSelector(
 private fun PlaybackSpeedSelector(speed: Float, onSelected: (Float) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) { Text("${speed}×") }
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()
+                .semantics { contentDescription = "Playback speed, ${speed} times" },
+        ) { Text("${speed}×") }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PLAYBACK_SPEEDS.forEach { candidate ->
                 DropdownMenuItem(
@@ -682,7 +804,7 @@ private fun PlaybackSpeedSelector(speed: Float, onSelected: (Float) -> Unit) {
 private fun SleepTimerSelector(remainingMillis: Long?, onSelected: (Long?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { expanded = true }) {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()) {
             Text(remainingMillis?.let { "Sleep ${formatPlayerTime(it)}" } ?: "Sleep timer")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -732,14 +854,39 @@ private fun PlayerStatusChip(
 }
 
 @Composable
-private fun PlayerButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
-    TextButton(onClick = onClick) {
+private fun PlayerButton(
+    label: String,
+    onClick: () -> Unit,
+    emphasized: Boolean = false,
+    accessibilityLabel: String = label,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val pointerInteractions = remember { MutableInteractionSource() }
+    val hovered by pointerInteractions.collectIsHoveredAsState()
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = 48.dp)
+            .onFocusChanged { focused = it.isFocused }
+            .hoverable(pointerInteractions)
+            .then(if (focused || hovered) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
+            .semantics { contentDescription = accessibilityLabel },
+    ) {
         Text(
             text = label,
             color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
         )
     }
+}
+
+@Composable
+private fun Modifier.playerFocusRing(shape: Shape = RoundedCornerShape(12.dp)): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val pointerInteractions = remember { MutableInteractionSource() }
+    val hovered by pointerInteractions.collectIsHoveredAsState()
+    return onFocusChanged { focused = it.isFocused }
+        .hoverable(pointerInteractions)
+        .then(if (focused || hovered) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
 }
 
 @Composable

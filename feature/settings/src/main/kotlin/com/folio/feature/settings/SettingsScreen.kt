@@ -21,10 +21,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -111,12 +116,14 @@ fun FirstRunSetupWizard(
     val services = remember(context) { settingsServices(context) }
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableIntStateOf(0) }
-    var selectedTheme by remember { mutableStateOf(FolioSettingsPreferences.theme(context)) }
-    var languages by remember { mutableStateOf(FolioSettingsPreferences.languages(context).ifEmpty { setOf("en") }) }
-    var contentFilter by remember { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
-    var useGitHubMirror by remember { mutableStateOf(FolioSettingsPreferences.useGitHubMirror(context)) }
-    var syncStatus by remember { mutableStateOf("") }
-    var importStatus by remember { mutableStateOf("") }
+    var selectedTheme by rememberSaveable { mutableStateOf(FolioSettingsPreferences.theme(context)) }
+    var languages by rememberSaveable {
+        mutableStateOf(FolioSettingsPreferences.languages(context).ifEmpty { setOf("en") }.toList())
+    }
+    var contentFilter by rememberSaveable { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
+    var useGitHubMirror by rememberSaveable { mutableStateOf(FolioSettingsPreferences.useGitHubMirror(context)) }
+    var syncStatus by rememberSaveable { mutableStateOf("") }
+    var importStatus by rememberSaveable { mutableStateOf("") }
     val importPicker = rememberBackupPicker { uri ->
         scope.launch { importStatus = restoreBackup(context, services, uri) }
     }
@@ -125,19 +132,26 @@ fun FirstRunSetupWizard(
         topBar = { TopAppBar(title = { Text("Welcome to Folio · ${page + 1}/3") }) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (page) {
                 0 -> {
                     Text("Choose your reading atmosphere", style = MaterialTheme.typography.headlineSmall)
                     themeLabels.forEach { (theme, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = selectedTheme == theme, onClick = {
-                                selectedTheme = theme
-                                FolioSettingsPreferences.setTheme(context, theme)
-                            })
-                            Text(label)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = selectedTheme == theme,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    selectedTheme = theme
+                                    FolioSettingsPreferences.setTheme(context, theme)
+                                },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selectedTheme == theme, onClick = null)
+                            Text(label, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }
@@ -146,18 +160,32 @@ fun FirstRunSetupWizard(
                     Text("Choose preferred source languages and the maximum content rating.")
                     sourceLanguages.forEach { language ->
                         val selected = language in languages
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = selected, onCheckedChange = { enabled ->
-                                languages = if (enabled) languages + language else languages - language
-                            })
-                            Text(language.uppercase())
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+                                value = selected,
+                                role = Role.Checkbox,
+                                onValueChange = { enabled ->
+                                    languages = if (enabled) languages + language else languages - language
+                                },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = selected, onCheckedChange = null)
+                            Text(language.uppercase(), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                     Text("Content filter", style = MaterialTheme.typography.titleMedium)
                     ContentFilter.entries.forEach { filter ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = contentFilter == filter, onClick = { contentFilter = filter })
-                            Text(filter.name.lowercase().replaceFirstChar(Char::uppercase))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = contentFilter == filter,
+                                role = Role.RadioButton,
+                                onClick = { contentFilter = filter },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = contentFilter == filter, onClick = null)
+                            Text(filter.name.lowercase().replaceFirstChar(Char::uppercase), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                     Text("Built-in manga parsers are included. Keiyoushi and Yuzono stores are seeded locally.")
@@ -187,7 +215,7 @@ fun FirstRunSetupWizard(
             Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = {
-                    finishSetup(context, selectedTheme, languages, contentFilter, useGitHubMirror)
+                    finishSetup(context, selectedTheme, languages.toSet(), contentFilter, useGitHubMirror)
                     onSkip()
                 }) { Text("Skip") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +225,7 @@ fun FirstRunSetupWizard(
                             if (page == 1 && languages.isEmpty()) return@Button
                             page++
                         } else {
-                            finishSetup(context, selectedTheme, languages, contentFilter, useGitHubMirror)
+                            finishSetup(context, selectedTheme, languages.toSet(), contentFilter, useGitHubMirror)
                             onComplete()
                         }
                     }) { Text(if (page == 2) "Finish" else "Continue") }
@@ -236,15 +264,15 @@ fun SettingsScreen(
     val statistics by services.readingStatisticsRepository().observe().collectAsState(
         initial = ReadingStatistics(0, 0, 0, emptySet(), emptyList()),
     )
-    var theme by remember { mutableStateOf(FolioSettingsPreferences.theme(context)) }
-    var incognito by remember { mutableStateOf(FolioSettingsPreferences.incognito(context)) }
-    val familyModeState = remember { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
+    var theme by rememberSaveable { mutableStateOf(FolioSettingsPreferences.theme(context)) }
+    var incognito by rememberSaveable { mutableStateOf(FolioSettingsPreferences.incognito(context)) }
+    val familyModeState = rememberSaveable { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
     var familyMode by familyModeState
-    var contentFilter by remember { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
-    var screenCaptureProtection by remember { mutableStateOf(FolioSettingsPreferences.screenCaptureProtection(context)) }
-    var biometricLock by remember { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
-    var status by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf(ExportTargetProfile.FOLIO_UNIVERSAL) }
+    var contentFilter by rememberSaveable { mutableStateOf(FolioSettingsPreferences.contentFilter(context)) }
+    var screenCaptureProtection by rememberSaveable { mutableStateOf(FolioSettingsPreferences.screenCaptureProtection(context)) }
+    var biometricLock by rememberSaveable { mutableStateOf(FolioSettingsPreferences.biometricLock(context)) }
+    var status by rememberSaveable { mutableStateOf("") }
+    var target by rememberSaveable { mutableStateOf(ExportTargetProfile.FOLIO_UNIVERSAL) }
     var menuExpanded by remember { mutableStateOf(false) }
     var familyAuthPending by remember { mutableStateOf(false) }
     val familyModePromptActivity = LocalActivity.current as? FragmentActivity
@@ -275,7 +303,7 @@ fun SettingsScreen(
         mutableStateOf(runCatching { secureCredentials.read("webdav.username") }.getOrNull().orEmpty())
     }
     val webDavPassword = remember { TextFieldState() }
-    var trackerPrompt by remember { mutableStateOf<String?>(null) }
+    var trackerPrompt by rememberSaveable { mutableStateOf<String?>(null) }
     val pluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             onImportParserPlugin(uri)
@@ -301,18 +329,25 @@ fun SettingsScreen(
     SecureScreenEffect(screenCaptureProtection)
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SettingsSection("Appearance") {
                 themeLabels.forEach { (preset, label) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = theme == preset, onClick = {
-                            theme = preset
-                            FolioSettingsPreferences.setTheme(context, preset)
-                            onThemeChanged(preset)
-                        })
-                        Text(label)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                            selected = theme == preset,
+                            role = Role.RadioButton,
+                            onClick = {
+                                theme = preset
+                                FolioSettingsPreferences.setTheme(context, preset)
+                                onThemeChanged(preset)
+                            },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = theme == preset, onClick = null)
+                        Text(label, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -392,13 +427,20 @@ fun SettingsScreen(
                 }, "Hides adult sources and categories in feature screens.")
                 Text("Content filter", style = MaterialTheme.typography.titleSmall)
                 ContentFilter.entries.forEach { filter ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = contentFilter == filter, onClick = {
-                            contentFilter = filter
-                            FolioSettingsPreferences.setContentFilter(context, filter)
-                            onContentFilterChanged(filter)
-                        })
-                        Text(filter.label())
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                            selected = contentFilter == filter,
+                            role = Role.RadioButton,
+                            onClick = {
+                                contentFilter = filter
+                                FolioSettingsPreferences.setContentFilter(context, filter)
+                                onContentFilterChanged(filter)
+                            },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = contentFilter == filter, onClick = null)
+                        Text(filter.label(), modifier = Modifier.padding(start = 8.dp))
                     }
                 }
                 PreferenceSwitch("Protect screenshots", screenCaptureProtection, {
@@ -602,20 +644,34 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun PreferenceSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit, summary: String) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onChange,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(title)
             Text(summary, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked, onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onChange,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(title, modifier = Modifier.weight(1f))
-        Switch(checked, onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

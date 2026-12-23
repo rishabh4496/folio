@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 
 enum class FolioThemePreset {
     OBSIDIAN_OLED,
@@ -38,7 +39,7 @@ fun FolioTheme(
     val useDarkTheme = darkTheme ?: isSystemInDarkTheme()
     val context = LocalContext.current
     val useDynamicColors = preset == FolioThemePreset.MATERIAL_DYNAMIC &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !LocalInspectionMode.current
     val colorScheme = if (useDynamicColors) {
         if (useDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {

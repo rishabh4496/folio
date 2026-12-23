@@ -5,6 +5,28 @@ plugins {
 
 android {
     testOptions.unitTests.isIncludeAndroidResources = true
+    flavorDimensions += "playerEngine"
+    productFlavors {
+        create("standard") {
+            dimension = "playerEngine"
+        }
+        create("proMpv") {
+            dimension = "playerEngine"
+        }
+    }
+    packaging {
+        jniLibs {
+            excludes +=
+                setOf(
+                    "lib/armeabi-v7a/libass.so",
+                    "lib/armeabi-v7a/libasskt.so",
+                    "lib/armeabi-v7a/libc++_shared.so",
+                    "lib/x86/libass.so",
+                    "lib/x86/libasskt.so",
+                    "lib/x86/libc++_shared.so",
+                )
+        }
+    }
 }
 
 dependencies {
@@ -24,6 +46,7 @@ dependencies {
     implementation(libs.androidx.material3.adaptive.navigation)
     implementation(libs.androidx.material3.adaptive.navigation.suite)
     implementation(libs.androidx.window)
+    implementation(libs.media3.cast)
     implementation(libs.okhttp)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import com.folio.core.designsystem.theme.FolioColorMode
 import com.folio.core.designsystem.theme.FolioThemePreset
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -18,6 +19,9 @@ enum class ContentFilter { SAFE, MIXED, ADULT }
 object FolioSettingsPreferences {
     private const val FILE = "folio_setup"
     private const val THEME = "theme"
+    private const val COLOR_MODE = "color_mode"
+    private const val GLASS_DENSITY = "glass_density"
+    private const val DEFAULT_GLASS_DENSITY = 0.35f
     private const val LANGUAGES = "languages"
     private const val CONTENT_FILTER = "content_filter"
     private const val SETUP_COMPLETE = "complete"
@@ -37,8 +41,32 @@ object FolioSettingsPreferences {
         preferences(context).edit { putString(THEME, theme.name) }
     }
 
+    fun colorMode(context: Context): FolioColorMode = preferences(context).getString(COLOR_MODE, null)
+        ?.let { runCatching { FolioColorMode.valueOf(it) }.getOrNull() }
+        ?: FolioColorMode.SYSTEM
+
+    fun setColorMode(context: Context, mode: FolioColorMode) {
+        preferences(context).edit { putString(COLOR_MODE, mode.name) }
+    }
+
+    fun glassDensity(context: Context): Float {
+        val storedDensity = preferences(context).getFloat(GLASS_DENSITY, DEFAULT_GLASS_DENSITY)
+        return storedDensity.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: DEFAULT_GLASS_DENSITY
+    }
+
+    fun setGlassDensity(context: Context, density: Float) {
+        require(density.isFinite()) { "Glass density must be finite." }
+        preferences(context).edit { putFloat(GLASS_DENSITY, density.coerceIn(0f, 1f)) }
+    }
+
     fun languages(context: Context): Set<String> = preferences(context).getString(LANGUAGES, "en")
         .orEmpty().split(',').filter(String::isNotBlank).toSet()
+
+    fun setLanguages(context: Context, languages: Set<String>) {
+        val normalizedLanguages = languages.map(String::trim).filter(String::isNotBlank).toSortedSet()
+        require(normalizedLanguages.isNotEmpty()) { "Select at least one source language." }
+        preferences(context).edit { putString(LANGUAGES, normalizedLanguages.joinToString(",")) }
+    }
 
     fun contentFilter(context: Context): ContentFilter = preferences(context).getString(CONTENT_FILTER, null)
         ?.let { runCatching { ContentFilter.valueOf(it) }.getOrNull() }

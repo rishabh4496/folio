@@ -42,20 +42,24 @@ class ReaderAiModelTransformation(
         transformMutex.lock()
         try {
             if (closed) return input
-            val model = installedModel ?: (modelManager.install(
+            // Create/verify the native engine before downloading model weights.
+            val activeEngine = synchronized(this) {
+                if (closed) null else engine ?: FolioSuperResEngine.create(gpuRenderer)?.also { engine = it }
+            } ?: return input
+            val model = synchronized(this) { installedModel } ?: (modelManager.install(
                 modelName = modelSource.modelName,
                 expectedParamSha256 = modelSource.paramSha256,
                 expectedBinSha256 = modelSource.binSha256,
                 paramStreamFactory = modelSource::openParam,
                 binStreamFactory = modelSource::openBin,
-            ) as? ReaderModelStatus.Ready)?.also { installedModel = it } ?: return input
-            val activeEngine = synchronized(this) {
-                if (closed) null else engine ?: FolioSuperResEngine.create(gpuRenderer)?.also { engine = it }
+            ) as? ReaderModelStatus.Ready)?.also {
+                synchronized(this) { if (!closed) installedModel = it }
             } ?: return input
             val modelPath = model.paramFile.absolutePath to model.binFile.absolutePath
-            if (loadedModelPath != modelPath) {
+            val alreadyLoaded = synchronized(this) { loadedModelPath == modelPath }
+            if (!alreadyLoaded) {
                 if (!activeEngine.loadModel(model.paramFile, model.binFile)) return input
-                loadedModelPath = modelPath
+                synchronized(this) { if (!closed) loadedModelPath = modelPath }
             }
             return activeEngine.upscale(input, scale = scale) ?: input
         } finally {
@@ -64,13 +68,14 @@ class ReaderAiModelTransformation(
     }
 
     override fun close() {
-        synchronized(this) {
+        val engineToClose = synchronized(this) {
             closed = true
-            engine?.close()
-            engine = null
             installedModel = null
             loadedModelPath = null
+            engine.also { engine = null }
         }
+        // Close outside monitor lock so an in-flight transform cannot deadlock close().
+        engineToClose?.close()
     }
 
     private companion object {

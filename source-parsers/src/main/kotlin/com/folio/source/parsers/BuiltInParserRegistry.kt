@@ -275,22 +275,40 @@ class FolioMangaLoaderContext @Inject constructor(
     override suspend fun evaluateJs(script: String): String? = evaluateJs("about:blank", script, 5_000)
     @Suppress("OVERRIDE_DEPRECATION")
     override suspend fun evaluateJs(baseUrl: String, script: String, timeout: Long): String? = withContext(Dispatchers.Main.immediate) {
+        val scheme = runCatching { android.net.Uri.parse(baseUrl).scheme?.lowercase() }.getOrNull()
+        require(baseUrl == "about:blank" || scheme == "http" || scheme == "https") {
+            "Disallowed JS evaluation baseUrl scheme: $scheme"
+        }
         withTimeoutOrNull(timeout) {
             suspendCancellableCoroutine { continuation ->
                 val view = WebView(context)
                 var evaluated = false
                 view.settings.javaScriptEnabled = true
+                view.settings.allowFileAccess = false
+                view.settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                view.settings.allowFileAccessFromFileURLs = false
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
                         if (evaluated) return
                         evaluated = true
                         view.evaluateJavascript(script) { value ->
-                            if (continuation.isActive) continuation.resume(value?.removeSurrounding("\""))
+                            val decoded = value?.takeUnless { it == "null" }?.let { raw ->
+                                runCatching { org.json.JSONTokener(raw).nextValue()?.toString() }.getOrNull()
+                                    ?: raw.removeSurrounding("\"")
+                            }
+                            if (continuation.isActive) continuation.resume(decoded)
+                            view.stopLoading()
                             view.destroy()
                         }
                     }
                 }
-                continuation.invokeOnCancellation { view.post { view.destroy() } }
+                continuation.invokeOnCancellation {
+                    view.post {
+                        view.stopLoading()
+                        view.destroy()
+                    }
+                }
                 view.loadUrl(baseUrl)
             }
         }

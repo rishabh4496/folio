@@ -92,7 +92,7 @@ fun calculateEffectiveEnhancementProfile(
     preferences: EnhancementPreferences,
     inputs: GovernorInputs,
 ): EffectiveEnhancementProfile {
-    val moderateLoad = inputs.thermalCondition == ThermalCondition.MODERATE || inputs.powerSaveMode
+    val moderateLoad = inputs.thermalCondition >= ThermalCondition.MODERATE || inputs.powerSaveMode
     val effectiveTier = if (moderateLoad) preferences.hardwareTier.downshiftOneTier() else preferences.hardwareTier
     val severeThermal = inputs.thermalCondition in setOf(
         ThermalCondition.SEVERE,

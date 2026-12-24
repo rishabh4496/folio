@@ -7,6 +7,18 @@
       "signingKeyFingerprint": "9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2"
     },
     {
+      "name": "Komikku",
+      "url": "https://github.com/komikku-app/extensions/raw/repo/index.pb",
+      "type": "MANGA_MIHON",
+      "signingKeyFingerprint": "cbec121aa82ebb02aaa73806992e0368a97d47b5451ed6524816d03084c45905"
+    },
+    {
+      "name": "TheNano (CopyManga+)",
+      "url": "https://raw.githubusercontent.com/LittleSurvival/copymanga-copy20/repo/index.min.json",
+      "type": "MANGA_MIHON",
+      "signingKeyFingerprint": "896d1ca35175c42baf61b1a157e4354df9568beed4ccc82a03762d1167005e79"
+    },
+    {
       "name": "Yuzono Anime",
       "url": "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json",
       "type": "ANIME_ANIYOMI",

@@ -57,7 +57,7 @@ class ExtensionPackageLoader @Inject constructor(@ApplicationContext private val
     private val originPreferences = context.getSharedPreferences("folio_extension_origins", Context.MODE_PRIVATE)
 
     fun bindingFor(packageName: String): ExtensionOriginBinding? {
-        if (!packageName.matches(Regex("[A-Za-z0-9_.]+"))) return null
+        if (!isValidPackageName(packageName)) return null
         val repositoryUrl = originPreferences.getString("$packageName.repository", null) ?: return null
         val fingerprint = originPreferences.getString("$packageName.fingerprint", null) ?: return null
         if (!fingerprint.matches(Regex("[a-fA-F0-9]{64}"))) return null
@@ -92,7 +92,8 @@ class ExtensionPackageLoader @Inject constructor(@ApplicationContext private val
                 "APK signer does not match its repository"
             }
 
-            val directory = File(context.filesDir, "private_extensions/${info.packageName}").apply { check(mkdirs() || isDirectory) }
+            val packageName = requireNotNull(info.packageName) { "APK package name is missing" }
+            val directory = privateExtensionDirectory(packageName)
             val artifactHash = sha256(staged)
             val target = File(directory, "${info.longVersionCodeCompat()}-${fingerprint.take(12)}-${artifactHash.take(12)}.apk")
             check(staged.setReadOnly() && !staged.canWrite()) { "Unable to mark private extension read-only" }
@@ -120,12 +121,12 @@ class ExtensionPackageLoader @Inject constructor(@ApplicationContext private val
     }
 
     fun storeDex(packageName: String, dex: File, expectedSha256: String): File {
-        require(packageName.matches(Regex("[A-Za-z0-9_.]+")) && dex.extension.equals("dex", true) && dex.isFile)
+        require(isValidPackageName(packageName) && dex.extension.equals("dex", true) && dex.isFile)
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Expected a SHA-256 hex digest" }
         check(MessageDigest.isEqual(sha256(dex).toByteArray(Charsets.US_ASCII), expectedSha256.lowercase(Locale.ROOT).toByteArray(Charsets.US_ASCII))) {
             "Private DEX SHA-256 mismatch"
         }
-        val directory = File(context.filesDir, "private_extensions/$packageName").apply { check(mkdirs() || isDirectory) }
+        val directory = privateExtensionDirectory(packageName)
         val target = File(directory, "${expectedSha256.lowercase(Locale.ROOT)}.dex")
         val temporary = File.createTempFile("extension-", ".dex", directory)
         try {
@@ -338,7 +339,7 @@ class ExtensionPackageLoader @Inject constructor(@ApplicationContext private val
     }
 
     private fun saveBinding(binding: ExtensionOriginBinding) {
-        require(binding.packageName.matches(Regex("[A-Za-z0-9_.]+")))
+        require(isValidPackageName(binding.packageName))
         require(binding.signingKeyFingerprint.matches(Regex("[a-fA-F0-9]{64}")))
         check(
             originPreferences.edit()
@@ -346,6 +347,21 @@ class ExtensionPackageLoader @Inject constructor(@ApplicationContext private val
                 .putString("${binding.packageName}.fingerprint", binding.signingKeyFingerprint.lowercase(Locale.ROOT))
                 .commit(),
         ) { "Unable to persist extension origin binding" }
+    }
+
+    private fun isValidPackageName(packageName: String): Boolean =
+        PACKAGE_NAME_REGEX.matches(packageName)
+
+    private fun privateExtensionDirectory(packageName: String): File {
+        require(isValidPackageName(packageName)) { "Invalid extension package name: $packageName" }
+        val root = File(context.filesDir, "private_extensions").apply { check(mkdirs() || isDirectory) }.canonicalFile
+        val directory = File(root, packageName).canonicalFile
+        check(directory.parentFile == root) { "Extension directory escapes private_extensions" }
+        return directory.apply { check(mkdirs() || isDirectory) }
+    }
+
+    private companion object {
+        val PACKAGE_NAME_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
     }
 
     private fun isPackageInstalled(packageName: String): Boolean = runCatching {

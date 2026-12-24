@@ -27,6 +27,9 @@ interface MediaDao {
     @Query("SELECT * FROM media WHERE id = :id")
     suspend fun get(id: Long): MediaEntity?
 
+    @Query("SELECT * FROM media WHERE mediaType = :mediaType AND sourceId = :sourceId AND url = :url LIMIT 1")
+    suspend fun getByIdentity(mediaType: com.folio.core.domain.model.MediaType, sourceId: Long, url: String): MediaEntity?
+
     @Insert
     suspend fun insert(media: MediaEntity)
 

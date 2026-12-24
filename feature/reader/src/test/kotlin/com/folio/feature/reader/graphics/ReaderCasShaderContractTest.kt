@@ -18,6 +18,12 @@ class ReaderCasShaderContractTest {
     }
 
     @Test
+    fun edgeBoostDoesNotInvertDarkInkSharpeningSign() {
+        assertFalse(READER_CAS_SHADER_SOURCE.contains("(centerLuma - averageLuma) * adaptiveGain"))
+        assertTrue(READER_CAS_SHADER_SOURCE.contains("float edgeBoost = adaptiveGain * (1.0 + inkBoost * 1.8);"))
+    }
+
+    @Test
     fun runtimeShaderIsGatedAtApi33() {
         assertFalse(ReaderCasShaderContract.isSupported(32))
         assertTrue(ReaderCasShaderContract.isSupported(33))

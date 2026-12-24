@@ -180,6 +180,7 @@ class HardwareGovernorTest {
         assertTrue(overridden.gpuEnhancementEnabled)
         assertTrue(overridden.ncnnEnabled)
         assertTrue(overridden.userOverrideActive)
+        assertEquals(HardwareTier.TIER_1_ENTRY, overridden.effectiveTier)
     }
 
     @Test

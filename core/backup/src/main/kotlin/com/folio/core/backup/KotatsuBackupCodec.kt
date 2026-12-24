@@ -242,26 +242,6 @@ class KotatsuBackupCodec(
             record.item = record.item.copy(lastModifiedAt = maxOf(record.item.lastModifiedAt, history.long("updated_at")))
         }
 
-        sections["index"].asArray().forEach { value ->
-            val index = value.jsonObject
-            val record = recordByMangaId[index.long("manga_id")] ?: return@forEach
-            index["chapters"].asArray().forEach { encoded ->
-                val chapter = encoded.jsonObject
-                val id = chapter.long("id").takeIf { it != 0L } ?: chapter.long("chapter_id")
-                if (id == 0L) return@forEach
-                val mapped = ChapterItem(
-                    id = id,
-                    mediaId = record.item.id,
-                    url = chapter.string("url"),
-                    name = chapter.string("name").ifBlank { "Chapter" },
-                    scanlator = chapter.stringOrNull("scanlator"),
-                    dateUpload = chapter.long("upload_date"),
-                    chapterNumber = chapter.float("number", -1f),
-                )
-                record.upsertChapter(mapped)
-            }
-        }
-
         sections["bookmarks"].asArray().forEach { value ->
             val bookmarkGroup = value.jsonObject
             val record = mediaFor(bookmarkGroup.objectAt("manga"))
@@ -280,6 +260,26 @@ class KotatsuBackupCodec(
                 )
                 record.upsertChapter(chapter)
                 record.item = record.item.copy(lastModifiedAt = maxOf(record.item.lastModifiedAt, chapter.lastModifiedAt))
+            }
+        }
+
+        sections["index"].asArray().forEach { value ->
+            val index = value.jsonObject
+            val record = recordByMangaId[index.long("manga_id")] ?: return@forEach
+            index["chapters"].asArray().forEach { encoded ->
+                val chapter = encoded.jsonObject
+                val id = chapter.long("id").takeIf { it != 0L } ?: chapter.long("chapter_id")
+                if (id == 0L) return@forEach
+                val mapped = ChapterItem(
+                    id = id,
+                    mediaId = record.item.id,
+                    url = chapter.string("url"),
+                    name = chapter.string("name").ifBlank { "Chapter" },
+                    scanlator = chapter.stringOrNull("scanlator"),
+                    dateUpload = chapter.long("upload_date"),
+                    chapterNumber = chapter.float("number", -1f),
+                )
+                record.upsertChapter(mapped)
             }
         }
 

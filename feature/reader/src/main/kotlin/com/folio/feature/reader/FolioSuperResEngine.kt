@@ -63,6 +63,7 @@ class FolioSuperResEngine private constructor(
                     input[offset + 2] = pixel.toByte()
                     input[offset + 3] = (pixel ushr 24).toByte()
                 }
+                context.ensureActive()
                 val resized = nativeUpscale(
                     currentHandle,
                     input,
@@ -91,6 +92,9 @@ class FolioSuperResEngine private constructor(
             } catch (cancelled: CancellationException) {
                 output?.recycle()
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                output?.recycle()
+                null
             } catch (_: Exception) {
                 output?.recycle()
                 null

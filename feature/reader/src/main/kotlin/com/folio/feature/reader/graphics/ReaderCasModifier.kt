@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -37,27 +36,28 @@ fun Modifier.folioReaderCas(
     deband: Float = DEFAULT_DEBAND,
 ): Modifier = composed {
     val shader = rememberReaderCasShader()
-    val effect = if (shader == null) null else rememberReaderCasEffect(shader)
-    if (shader == null || effect == null) {
+    if (shader == null) {
         this
     } else {
-        graphicsLayer { renderEffect = effect }
-            .drawWithCache {
-                if (size.width <= 0f || size.height <= 0f) {
-                    onDrawWithContent { drawContent() }
-                } else {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        shader.updateCasUniforms(
-                            width = size.width,
-                            height = size.height,
-                            sharpness = sharpness.coerceIn(0f, 1f),
-                            inkBoost = inkBoost.coerceIn(0f, 1f),
-                            deband = deband.coerceIn(0f, 1f),
-                        )
-                    }
-                    onDrawWithContent { drawContent() }
-                }
-            }
+        val safeSharpness = sharpness.coerceIn(0f, 1f)
+        val safeInkBoost = inkBoost.coerceIn(0f, 1f)
+        val safeDeband = deband.coerceIn(0f, 1f)
+        // Recreate RenderEffect when uniform inputs or dimensions change because Android 13+ snapshots uniforms.
+        val layerSize = androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Size.Zero)
+        }
+        val effect = rememberReaderCasEffect(
+            shader = shader,
+            width = layerSize.value.width,
+            height = layerSize.value.height,
+            sharpness = safeSharpness,
+            inkBoost = safeInkBoost,
+            deband = safeDeband,
+        )
+        graphicsLayer {
+            if (layerSize.value != size) layerSize.value = size
+            renderEffect = if (size.width > 0f && size.height > 0f) effect else null
+        }
     }
 }
 
@@ -68,8 +68,20 @@ private fun rememberReaderCasShader(): RuntimeShader? =
     }
 
 @androidx.compose.runtime.Composable
-private fun rememberReaderCasEffect(shader: RuntimeShader) = androidx.compose.runtime.remember(shader) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createReaderCasEffect(shader) else null
+private fun rememberReaderCasEffect(
+    shader: RuntimeShader,
+    width: Float,
+    height: Float,
+    sharpness: Float,
+    inkBoost: Float,
+    deband: Float,
+) = androidx.compose.runtime.remember(shader, width, height, sharpness, inkBoost, deband) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && width > 0f && height > 0f) {
+        shader.updateCasUniforms(width, height, sharpness, inkBoost, deband)
+        createReaderCasEffect(shader)
+    } else {
+        null
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -132,9 +144,8 @@ half4 main(float2 coord) {
     float localMax = max(centerLuma, max(max(leftLuma, rightLuma), max(upLuma, downLuma)));
     float localContrast = localMax - localMin;
 
-    float averageLuma = (leftLuma + rightLuma + upLuma + downLuma) * 0.25;
     float adaptiveGain = sharpness / (1.0 + localContrast * (1.5 + sharpness * 2.0));
-    float edgeBoost = (centerLuma - averageLuma) * adaptiveGain * (1.0 + inkBoost * 1.8);
+    float edgeBoost = adaptiveGain * (1.0 + inkBoost * 1.8);
     float flatRegion = 1.0 - smoothstep(0.012, 0.075, localContrast);
     float denoise = deband * flatRegion * 0.22;
 

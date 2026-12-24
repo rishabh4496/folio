@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import com.folio.core.designsystem.glass.folioLiquidGlass
-import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
+import com.folio.core.designsystem.theme.LocalAverageFrameTimeMillis
 import com.folio.core.designsystem.theme.LocalEInkMode
 import com.folio.core.designsystem.theme.LocalGlassDensity
 import com.folio.core.designsystem.theme.LocalGlassEnabled
@@ -108,8 +108,7 @@ fun FolioGlassCard(
     Column(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.76f))
-            .folioGlass(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.86f))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
             .then(clickModifier)
             .padding(16.dp),
@@ -147,7 +146,6 @@ fun FolioMediaScopePill(
                 },
             )
             .semantics { this.selected = selected }
-            .folioGlass(CircleShape)
             .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Tab, onClick = onClick)),
         shape = CircleShape,
         color = backgroundColor.copy(alpha = if (selected) 0.88f else 0.66f),
@@ -295,7 +293,7 @@ private fun Modifier.folioGlass(shape: Shape): Modifier {
     return folioLiquidGlass(
         glassDensity = glassDensity,
         isEInk = isEInk,
-        averageFrameTimeMillis = rememberFolioAverageFrameTimeMillis(),
+        averageFrameTimeMillis = LocalAverageFrameTimeMillis.current,
         shape = shape,
     )
 }

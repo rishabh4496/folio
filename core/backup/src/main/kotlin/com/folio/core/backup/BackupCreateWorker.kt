@@ -30,9 +30,8 @@ class BackupCreateWorker(
             .coerceAtLeast(MIN_RETENTION_COUNT)
 
         return try {
-            val root = FolioStorageManager(applicationContext).currentLayout()?.root
+            val destination = FolioStorageManager(applicationContext).currentLayout()?.autoBackup
                 ?: return Result.failure()
-            val destination = root.childDirectory(FOLIO_DIRECTORY_NAME).childDirectory(AUTO_BACKUP_DIRECTORY_NAME)
             val backupServices = EntryPointAccessors.fromApplication(
                 applicationContext,
                 BackupWorkerEntryPoint::class.java,
@@ -71,15 +70,6 @@ class BackupCreateWorker(
         }
     }
 
-    private fun UniFile.childDirectory(name: String): UniFile {
-        val current = findFile(name)
-        if (current != null) {
-            require(current.isDirectory) { "Backup destination entry is not a directory" }
-            return current
-        }
-        return requireNotNull(createDirectory(name)) { "Unable to create backup directory" }
-    }
-
     companion object {
         const val KEY_TARGET_PROFILE = "target_profile"
         const val KEY_RETENTION_COUNT = "retention_count"
@@ -89,8 +79,6 @@ class BackupCreateWorker(
 
         private const val DEFAULT_RETENTION_COUNT = 10
         private const val MIN_RETENTION_COUNT = 1
-        private const val FOLIO_DIRECTORY_NAME = "Folio"
-        private const val AUTO_BACKUP_DIRECTORY_NAME = "autobackup"
         private const val BACKUP_FILE_PREFIX = "app.folio_"
         private const val BACKUP_FILE_SUFFIX = ".tachibk"
     }

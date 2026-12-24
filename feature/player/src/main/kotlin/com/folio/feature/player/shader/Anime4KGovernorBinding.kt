@@ -38,19 +38,31 @@ fun StateFlow<EffectiveEnhancementProfile>.anime4kEffects(
     displayWidth: Int,
     displayHeight: Int,
     useHdr: Boolean,
+    comparisonSplitFraction: Float = 0f,
 ): Flow<Anime4KGlEffect?> = map { profile ->
-    Anime4KGlEffect.createIfEnabled(
+    val decision = Anime4KEffectPolicy.resolve(
+        requestedPreset = requestedPreset,
+        width = sourceWidth,
+        height = sourceHeight,
+        useHdr = useHdr,
+        hardwareProfile = profile,
+        displayWidth = displayWidth,
+        displayHeight = displayHeight,
+    )
+    decision to if (decision.isNoOp) null else Anime4KGlEffect(
         preset = requestedPreset,
         hardwareProfile = profile,
-        sourceWidth = sourceWidth,
-        sourceHeight = sourceHeight,
         displayWidth = displayWidth,
         displayHeight = displayHeight,
         useHdr = useHdr,
+        comparisonSplitFraction = comparisonSplitFraction.coerceIn(0f, 1f),
     )
-}.distinctUntilChanged()
+}.distinctUntilChanged { previous, current ->
+    previous.first == current.first &&
+        previous.second?.comparisonSplitFraction == current.second?.comparisonSplitFraction
+}.map { it.second }
 
 /** Rebuilds an effect with the latest collected profile; call when the governor emits an update. */
 @androidx.annotation.OptIn(UnstableApi::class)
 fun Anime4KGlEffect.withHardwareProfile(profile: EffectiveEnhancementProfile): Anime4KGlEffect =
-    Anime4KGlEffect(preset, profile, displayWidth, displayHeight)
+    Anime4KGlEffect(preset, profile, displayWidth, displayHeight, useHdr, comparisonSplitFraction)

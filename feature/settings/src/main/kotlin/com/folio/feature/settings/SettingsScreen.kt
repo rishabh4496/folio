@@ -35,6 +35,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecureTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +84,7 @@ import com.folio.core.backup.FolioBackupRestorer
 import com.folio.core.backup.WebDavCredentialProvider
 import com.folio.core.backup.WebDavCredentials
 import com.folio.core.backup.WebDavSyncState
+import com.folio.core.designsystem.theme.FolioColorMode
 import com.folio.core.designsystem.theme.FolioThemePreset
 import com.folio.core.domain.model.ReadingStatistics
 import com.folio.core.domain.model.SourceContentRating
@@ -90,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -111,6 +115,7 @@ fun FirstRunSetupWizard(
     onComplete: () -> Unit,
     onSkip: () -> Unit,
     onSyncStores: () -> Unit = {},
+    onThemeChanged: (FolioThemePreset) -> Unit = {},
 ) {
     val context = LocalContext.current
     val services = remember(context) { settingsServices(context) }
@@ -146,6 +151,7 @@ fun FirstRunSetupWizard(
                                 onClick = {
                                     selectedTheme = theme
                                     FolioSettingsPreferences.setTheme(context, theme)
+                                    onThemeChanged(theme)
                                 },
                             ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -188,21 +194,21 @@ fun FirstRunSetupWizard(
                             Text(filter.name.lowercase().replaceFirstChar(Char::uppercase), modifier = Modifier.padding(start = 8.dp))
                         }
                     }
-                    Text("Built-in manga parsers are included. Keiyoushi and Yuzono stores are seeded locally.")
+                    Text("Built-in manga parsers are included. Default Mihon and Aniyomi stores are seeded locally.")
                 }
                 else -> {
                     Text("Bring your library with you", style = MaterialTheme.typography.headlineSmall)
                     Text("Sync the built-in extension stores now, or import an existing backup.")
                     Button(onClick = {
                         scope.launch {
-                            syncStatus = "Refreshing Keiyoushi and Yuzono…"
+                            syncStatus = "Refreshing default extension stores…"
                             runCatching {
                                 services.extensionRepos().resetDefaults()
                                 onSyncStores()
                             }.onSuccess { syncStatus = "Store sync finished. Open Discover to browse available extensions." }
                                 .onFailure { syncStatus = it.message ?: "Store sync failed." }
                         }
-                    }) { Text("Sync Keiyoushi + Yuzono") }
+                    }) { Text("Sync default stores") }
                     SettingSwitch("Use GitHub mirror", useGitHubMirror, { useGitHubMirror = it })
                     OutlinedButton(onClick = { importPicker.launch(arrayOf("application/octet-stream", "application/zip")) }) {
                         Text("Import Existing Backup")
@@ -253,8 +259,12 @@ fun SettingsScreen(
     onCheckParserUpdates: () -> Unit = {},
     onImportParserPlugin: (Uri) -> Unit = {},
     onThemeChanged: (FolioThemePreset) -> Unit = {},
+    onColorModeChanged: (FolioColorMode) -> Unit = {},
+    onGlassDensityChanged: (Float) -> Unit = {},
+    onLanguagesChanged: (Set<String>) -> Unit = {},
     onFamilyModeChanged: (Boolean) -> Unit = {},
     onContentFilterChanged: (ContentFilter) -> Unit = {},
+    onScreenCaptureProtectionChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val services = remember(context) { settingsServices(context) }
@@ -265,6 +275,9 @@ fun SettingsScreen(
         initial = ReadingStatistics(0, 0, 0, emptySet(), emptyList()),
     )
     var theme by rememberSaveable { mutableStateOf(FolioSettingsPreferences.theme(context)) }
+    var colorMode by rememberSaveable { mutableStateOf(FolioSettingsPreferences.colorMode(context)) }
+    var glassDensity by rememberSaveable { mutableStateOf(FolioSettingsPreferences.glassDensity(context)) }
+    var preferredLanguages by rememberSaveable { mutableStateOf(FolioSettingsPreferences.languages(context).toList()) }
     var incognito by rememberSaveable { mutableStateOf(FolioSettingsPreferences.incognito(context)) }
     val familyModeState = rememberSaveable { mutableStateOf(FolioSettingsPreferences.familyMode(context)) }
     var familyMode by familyModeState
@@ -275,11 +288,13 @@ fun SettingsScreen(
     var target by rememberSaveable { mutableStateOf(ExportTargetProfile.FOLIO_UNIVERSAL) }
     var menuExpanded by remember { mutableStateOf(false) }
     var familyAuthPending by remember { mutableStateOf(false) }
+    var familyModeMessage by rememberSaveable { mutableStateOf("") }
     val familyModePromptActivity = LocalActivity.current as? FragmentActivity
     var familyModePrompt by remember(familyModePromptActivity) { mutableStateOf<BiometricPrompt?>(null) }
     val latestFamilyModeCallback by rememberUpdatedState(onFamilyModeChanged)
     fun commitFamilyMode(enabled: Boolean) {
         familyModeState.value = enabled
+        familyModeMessage = ""
         FolioSettingsPreferences.setFamilyMode(context, enabled)
         latestFamilyModeCallback(enabled)
     }
@@ -289,25 +304,37 @@ fun SettingsScreen(
             commitFamilyMode(false)
             status = "Family Mode disabled after device authentication."
         } else {
-            status = "Authentication was cancelled. Family Mode remains on."
+            val message = "Authentication was cancelled. Family Mode remains on."
+            familyModeMessage = message
+            status = message
         }
     }
     DisposableEffect(familyModePrompt) {
         val prompt = familyModePrompt
         onDispose { prompt?.cancelAuthentication() }
     }
-    var webDavUrl by rememberSaveable {
-        mutableStateOf(runCatching { secureCredentials.read("webdav.url") }.getOrNull().orEmpty())
-    }
-    var webDavUser by rememberSaveable {
-        mutableStateOf(runCatching { secureCredentials.read("webdav.username") }.getOrNull().orEmpty())
+    var webDavUrl by rememberSaveable { mutableStateOf("") }
+    var webDavUser by rememberSaveable { mutableStateOf("") }
+    var savedTrackerProviders by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(secureCredentials) {
+        val loaded = withContext(Dispatchers.IO) {
+            Triple(
+                runCatching { secureCredentials.read("webdav.url") }.getOrNull().orEmpty(),
+                runCatching { secureCredentials.read("webdav.username") }.getOrNull().orEmpty(),
+                trackerNames.filterTo(mutableSetOf()) { name ->
+                    runCatching { secureCredentials.read("tracker.${name.lowercase()}") != null }.getOrDefault(false)
+                },
+            )
+        }
+        if (webDavUrl.isEmpty()) webDavUrl = loaded.first
+        if (webDavUser.isEmpty()) webDavUser = loaded.second
+        savedTrackerProviders = loaded.third
     }
     val webDavPassword = remember { TextFieldState() }
     var trackerPrompt by rememberSaveable { mutableStateOf<String?>(null) }
     val pluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             onImportParserPlugin(uri)
-            status = "Parser plugin import handed to the app parser service."
         }
     }
     val backupPicker = rememberBackupPicker { uri ->
@@ -315,18 +342,24 @@ fun SettingsScreen(
     }
     val statisticsPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    val json = statistics.toPrivacySafeJson().toString(2)
-                    requireNotNull(context.contentResolver.openOutputStream(uri)) { "Unable to create statistics export." }
-                        .bufferedWriter().use { it.write(json) }
-                }.onSuccess { status = "Statistics exported without account credentials or preferences." }
-                    .onFailure { status = it.message ?: "Statistics export failed." }
+            scope.launch {
+                val message = withContext(Dispatchers.IO) {
+                    try {
+                        val json = statistics.toPrivacySafeJson().toString(2)
+                        requireNotNull(context.contentResolver.openOutputStream(uri)) { "Unable to create statistics export." }
+                            .bufferedWriter().use { it.write(json) }
+                        "Statistics exported without account credentials or preferences."
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        error.message ?: "Statistics export failed."
+                    }
+                }
+                status = message
             }
         }
     }
 
-    SecureScreenEffect(screenCaptureProtection)
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -350,6 +383,71 @@ fun SettingsScreen(
                         Text(label, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
+                if (theme == FolioThemePreset.MATERIAL_DYNAMIC) {
+                    Text("Material Dynamic color mode", style = MaterialTheme.typography.titleMedium)
+                    FolioColorMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                                selected = colorMode == mode,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    colorMode = mode
+                                    FolioSettingsPreferences.setColorMode(context, mode)
+                                    onColorModeChanged(mode)
+                                },
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = colorMode == mode, onClick = null)
+                            Text(mode.settingsLabel(), modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                Text("Glass density · ${(glassDensity * 100f).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+                Slider(
+                    value = glassDensity,
+                    onValueChange = { value ->
+                        val density = value.coerceIn(0f, 1f)
+                        glassDensity = density
+                        onGlassDensityChanged(density)
+                    },
+                    onValueChangeFinished = {
+                        FolioSettingsPreferences.setGlassDensity(context, glassDensity)
+                    },
+                    valueRange = 0f..1f,
+                    steps = 9,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (theme == FolioThemePreset.E_INK_MONO) {
+                    Text("E-Ink uses flat surfaces; the saved glass density applies when another theme is selected.")
+                }
+            }
+            SettingsSection("Source languages") {
+                Text("Choose at least one preferred source language.")
+                sourceLanguages.chunked(4).forEach { rowLanguages ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowLanguages.forEach { language ->
+                            val selected = language in preferredLanguages
+                            FilterChip(
+                                selected = selected,
+                                enabled = !selected || preferredLanguages.size > 1,
+                                onClick = {
+                                    if (!selected || preferredLanguages.size > 1) {
+                                        val updated = if (selected) {
+                                            preferredLanguages - language
+                                        } else {
+                                            preferredLanguages + language
+                                        }
+                                        preferredLanguages = updated
+                                        FolioSettingsPreferences.setLanguages(context, updated.toSet())
+                                        onLanguagesChanged(updated.toSet())
+                                    }
+                                },
+                                label = { Text(language.uppercase()) },
+                            )
+                        }
+                    }
+                }
             }
             SettingsSection("Privacy & security") {
                 PreferenceSwitch("Incognito mode", incognito, {
@@ -364,18 +462,22 @@ fun SettingsScreen(
                     }
                     val activity = familyModePromptActivity
                     if (activity == null) {
-                        status = "Family Mode can only be disabled from a FragmentActivity host."
+                        val message = "Family Mode can only be disabled from a FragmentActivity host."
+                        familyModeMessage = message
+                        status = message
                         return@PreferenceSwitch
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         val authenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
                         val authenticatorStatus = BiometricManager.from(context).canAuthenticate(authenticators)
                         if (authenticatorStatus != BiometricManager.BIOMETRIC_SUCCESS) {
-                            status = AppLockAuthenticatorPolicy.unavailableMessage(
+                            val message = AppLockAuthenticatorPolicy.unavailableMessage(
                                 Build.VERSION.SDK_INT,
                                 authenticatorStatus,
                                 context.getSystemService(KeyguardManager::class.java).isDeviceSecure,
                             )
+                            familyModeMessage = message
+                            status = message
                             return@PreferenceSwitch
                         }
                         val prompt = BiometricPrompt(
@@ -385,6 +487,7 @@ fun SettingsScreen(
                                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                                     familyAuthPending = false
                                     familyModePrompt = null
+                                    familyModeMessage = ""
                                     commitFamilyMode(false)
                                     status = "Family Mode disabled after authentication."
                                 }
@@ -392,7 +495,9 @@ fun SettingsScreen(
                                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                                     familyAuthPending = false
                                     familyModePrompt = null
-                                    status = "Authentication was not completed. Family Mode remains on."
+                                    val message = "Authentication was not completed. Family Mode remains on."
+                                    familyModeMessage = message
+                                    status = message
                                 }
                             },
                         )
@@ -408,7 +513,9 @@ fun SettingsScreen(
                         )
                     } else {
                         if (!context.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
-                            status = "Set a device PIN, pattern, or password before disabling Family Mode."
+                            val message = "Set a device PIN, pattern, or password before disabling Family Mode."
+                            familyModeMessage = message
+                            status = message
                             return@PreferenceSwitch
                         }
                         @Suppress("DEPRECATION")
@@ -418,14 +525,30 @@ fun SettingsScreen(
                                 "Confirm your device credential to show adult sources and categories.",
                             )
                         if (credentialIntent == null) {
-                            status = "The system credential challenge is unavailable. Family Mode remains on."
+                            val message = "The system credential challenge is unavailable. Family Mode remains on."
+                            familyModeMessage = message
+                            status = message
                             return@PreferenceSwitch
                         }
                         familyAuthPending = true
                         familyModeCredentialLauncher.launch(credentialIntent)
                     }
                 }, "Hides adult sources and categories in feature screens.")
+                if (familyModeMessage.isNotBlank()) {
+                    Text(
+                        familyModeMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Text("Content filter", style = MaterialTheme.typography.titleSmall)
+                if (familyMode && contentFilter == ContentFilter.ADULT) {
+                    Text(
+                        "18+ content stays hidden while Family mode is on.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 ContentFilter.entries.forEach { filter ->
                     Row(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
@@ -446,7 +569,8 @@ fun SettingsScreen(
                 PreferenceSwitch("Protect screenshots", screenCaptureProtection, {
                     screenCaptureProtection = it
                     FolioSettingsPreferences.setScreenCaptureProtection(context, it)
-                }, "Applies FLAG_SECURE to this activity while enabled.")
+                    onScreenCaptureProtectionChanged(it)
+                }, "Applies FLAG_SECURE across the app while enabled.")
                 val biometricAvailable = remember(context) {
                     appLockAuthenticatorAvailable(context)
                 }
@@ -505,24 +629,40 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(onClick = {
-                    runCatching {
-                        val url = runCatching { URI(webDavUrl.trim()) }.getOrNull()
-                        require(url != null && url.scheme.equals("https", true) && !url.host.isNullOrBlank()) {
-                            "Enter a valid HTTPS WebDAV URL."
+                    val pendingUrl = webDavUrl.trim()
+                    val pendingUser = webDavUser
+                    val pendingPassword = webDavPassword.text.toString()
+                    scope.launch {
+                        val message = withContext(Dispatchers.IO) {
+                            try {
+                                val url = runCatching { URI(pendingUrl) }.getOrNull()
+                                require(url != null && url.scheme.equals("https", true) && !url.host.isNullOrBlank()) {
+                                    "Enter a valid HTTPS WebDAV URL."
+                                }
+                                secureCredentials.save("webdav.url", url.toASCIIString())
+                                secureCredentials.save("webdav.username", pendingUser)
+                                if (pendingPassword.isNotEmpty()) {
+                                    secureCredentials.save("webdav.password", pendingPassword)
+                                }
+                                "WebDAV credentials saved encrypted on this device."
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                error.message ?: "Unable to save WebDAV credentials."
+                            }
                         }
-                        secureCredentials.save("webdav.url", requireNotNull(url).toASCIIString())
-                        secureCredentials.save("webdav.username", webDavUser)
-                        secureCredentials.save("webdav.password", webDavPassword.text.toString())
-                        webDavPassword.edit { replace(0, length, "") }
-                    }.onSuccess { status = "WebDAV credentials saved encrypted on this device." }
-                        .onFailure { status = it.message ?: "Unable to save WebDAV credentials." }
+                        if (pendingPassword.isNotEmpty() && message.startsWith("WebDAV credentials saved")) {
+                            webDavPassword.edit { replace(0, length, "") }
+                        }
+                        status = message
+                    }
                 }) { Text("Save WebDAV credentials") }
                 Button(onClick = {
                     scope.launch {
                         status = "Starting WebDAV sync…"
-                        runCatching {
+                        try {
                             val endpoint = requireNotNull(
-                                runCatching { secureCredentials.read("webdav.url") }.getOrNull(),
+                                runCatching { withContext(Dispatchers.IO) { secureCredentials.read("webdav.url") } }.getOrNull(),
                             ) { "Save WebDAV credentials first." }
                             val local = services.roomBackupStore().snapshot()
                             val credentialProvider = WebDavCredentialProvider { _ ->
@@ -535,8 +675,12 @@ fun SettingsScreen(
                                 scope.launch { status = state.displayName() }
                             }
                             services.roomBackupStore().restore(result.mergedSnapshot).collect { }
-                        }.onSuccess { status = "WebDAV sync completed and the merged backup was restored locally." }
-                            .onFailure { error -> status = error.message ?: "WebDAV sync failed." }
+                            status = "WebDAV sync completed and the merged backup was restored locally."
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            status = error.message ?: "WebDAV sync failed."
+                        }
                     }
                 }) { Text("Sync now") }
             }
@@ -559,10 +703,7 @@ fun SettingsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, modifier = Modifier.weight(1f))
                         TextButton(onClick = { trackerPrompt = name }) {
-                            val hasToken = runCatching {
-                                secureCredentials.read("tracker.${name.lowercase()}") != null
-                            }.getOrDefault(false)
-                            Text(if (hasToken) "Token saved" else "Add token")
+                            Text(if (name in savedTrackerProviders) "Token saved" else "Add token")
                         }
                     }
                 }
@@ -580,7 +721,7 @@ fun SettingsScreen(
                     OutlinedButton(onClick = {
                         scope.launch {
                             services.extensionRepos().resetDefaults()
-                            status = "Default Keiyoushi and Yuzono repositories restored."
+                            status = "Default extension repositories restored."
                         }
                     }) { Text("Reset defaults") }
                 }
@@ -612,20 +753,35 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching {
-                        val secret = token.text.toString()
-                        require(secret.isNotBlank()) { "Enter a token first." }
-                        secureCredentials.save("tracker.${provider.lowercase()}", secret)
-                    }
-                        .onSuccess { status = "$provider token saved encrypted." }
-                        .onFailure { status = it.message ?: "Unable to save tracker token." }
+                    val secret = token.text.toString()
                     trackerPrompt = null
+                    scope.launch {
+                        val message = withContext(Dispatchers.IO) {
+                            try {
+                                require(secret.isNotBlank()) { "Enter a token first." }
+                                secureCredentials.save("tracker.${provider.lowercase()}", secret)
+                                "$provider token saved encrypted."
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                error.message ?: "Unable to save tracker token."
+                            }
+                        }
+                        if (message.endsWith("saved encrypted.")) {
+                            savedTrackerProviders = savedTrackerProviders + provider
+                        }
+                        status = message
+                    }
                 }) { Text("Save") }
             },
             dismissButton = {
                 TextButton(onClick = {
-                    secureCredentials.delete("tracker.${provider.lowercase()}")
                     trackerPrompt = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { secureCredentials.delete("tracker.${provider.lowercase()}") }
+                        savedTrackerProviders = savedTrackerProviders - provider
+                        status = "$provider token removed."
+                    }
                 }) { Text("Remove") }
             },
         )
@@ -676,31 +832,13 @@ private fun SettingSwitch(title: String, checked: Boolean, onChange: (Boolean) -
 }
 
 @Composable
-private fun SecureScreenEffect(enabled: Boolean) {
-    val activity = LocalActivity.current
-    DisposableEffect(activity, enabled) {
-        if (activity == null) {
-            onDispose { }
-        } else {
-            val wasSecure = activity.window.attributes.flags.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
-            if (enabled) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            onDispose {
-                if (wasSecure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
-    }
-}
-
-@Composable
 private fun rememberBackupPicker(onSelected: (Uri) -> Unit) = rememberLauncherForActivityResult(
     ActivityResultContracts.OpenDocument(),
     { uri -> uri?.let(onSelected) },
 )
 
 private suspend fun restoreBackup(context: Context, services: SettingsServices, uri: Uri): String = withContext(Dispatchers.IO) {
-    runCatching {
+    try {
         val fileName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
             .orEmpty()
@@ -715,11 +853,15 @@ private suspend fun restoreBackup(context: Context, services: SettingsServices, 
             restorer.restoreTachibk(input, BackupWireKind.AUTO).collect { progress -> messages += progress.completed }
             "Backup import finished ($messages records processed)."
         }
-    }.fold({ it }, { it.message ?: "Backup import failed." })
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        error.message ?: "Backup import failed."
+    }
 }
 
 private suspend fun createBackup(context: Context, services: SettingsServices, target: ExportTargetProfile): String = withContext(Dispatchers.IO) {
-    runCatching {
+    try {
         val layout = requireNotNull(FolioStorageManager(context).currentLayout()) { "Choose a Folio storage folder first." }
         val backup = services.roomBackupStore().snapshot()
         if (target == ExportTargetProfile.KOTATSU_ZIP) {
@@ -732,7 +874,11 @@ private suspend fun createBackup(context: Context, services: SettingsServices, t
             WorkManager.getInstance(context).enqueue(request)
             "Backup export queued in the background."
         }
-    }.fold({ it }, { it.message ?: "Backup export failed." })
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        error.message ?: "Backup export failed."
+    }
 }
 
 private fun settingsServices(context: Context): SettingsServices =
@@ -742,6 +888,12 @@ private fun ContentFilter.label(): String = when (this) {
     ContentFilter.SAFE -> "Safe"
     ContentFilter.MIXED -> "Mixed"
     ContentFilter.ADULT -> "18+"
+}
+
+private fun FolioColorMode.settingsLabel(): String = when (this) {
+    FolioColorMode.SYSTEM -> "System"
+    FolioColorMode.LIGHT -> "Light"
+    FolioColorMode.DARK -> "Dark"
 }
 
 private fun ExportTargetProfile.displayName(): String = when (this) {
@@ -822,7 +974,7 @@ fun FolioAppLockGate(content: @Composable () -> Unit) {
     val unlockedState = remember(enabled) { mutableStateOf(!enabled) }
     var unlocked by unlockedState
     var promptPending by remember { mutableStateOf(false) }
-    var promptAttempted by remember { mutableStateOf(false) }
+    var promptAttempted by remember(enabled) { mutableStateOf(false) }
     var promptRequested by remember(enabled) { mutableStateOf(enabled) }
     var lockMessage by remember { mutableStateOf("") }
     var activePrompt by remember(activity) { mutableStateOf<BiometricPrompt?>(null) }

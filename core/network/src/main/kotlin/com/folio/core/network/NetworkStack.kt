@@ -38,7 +38,7 @@ class PersistentCookieJar @Inject constructor(@ApplicationContext context: Conte
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         cookies.forEach { cookie ->
-            val key = "${cookie.name}@${cookie.domain}|${if (cookie.hostOnly) "host" else "domain"}"
+            val key = cookieKey(cookie)
             CookieManager.getInstance().setCookie(url.toString(), cookie.toString())
             if (cookie.persistent && cookie.expiresAt <= System.currentTimeMillis()) {
                 this.cookies.remove(key)
@@ -52,30 +52,52 @@ class PersistentCookieJar @Inject constructor(@ApplicationContext context: Conte
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
         val stored = cookies.mapNotNull { (key, raw) ->
-            val domain = key.substringAfter('@').substringBefore('|')
-            val hostOnly = key.endsWith("|host")
-            if ((hostOnly && url.host != domain) || (!hostOnly && url.host != domain && !url.host.endsWith(".$domain"))) null
-            else Cookie.parse(url, if (hostOnly || "domain=" in raw.lowercase()) raw else "$raw; domain=$domain")
-                ?.takeIf { it.expiresAt > System.currentTimeMillis() }
+            val meta = parseCookieKey(key) ?: return@mapNotNull null
+            val rawWithDomain = if (meta.hostOnly || "domain=" in raw.lowercase()) raw else "$raw; domain=${meta.domain}"
+            Cookie.parse(url, rawWithDomain)
+                ?.takeIf { it.expiresAt > now && it.matches(url) }
         }
         val webViewCookies = CookieManager.getInstance().getCookie(url.toString())
             ?.split(';')
-            ?.mapNotNull { Cookie.parse(url, it.trim()) }
+            ?.mapNotNull { Cookie.parse(url, it.trim())?.takeIf { cookie -> cookie.matches(url) } }
             .orEmpty()
-        return (stored + webViewCookies).distinctBy { it.name to it.domain }
+        // Prefer fresh WebView cookies over persisted copies when both share name/domain/path.
+        return (webViewCookies + stored).distinctBy { Triple(it.name, it.domain, it.path) }
     }
 
     fun saveWebViewCookies(url: HttpUrl) {
         CookieManager.getInstance().getCookie(url.toString())?.split(';')?.forEach { raw ->
             Cookie.parse(url, raw.trim())?.let { cookie ->
-                val key = "${cookie.name}@${cookie.domain}|${if (cookie.hostOnly) "host" else "domain"}"
                 val persistent = cookie.asWebViewCookie(url)
+                val key = cookieKey(persistent)
                 val value = persistent.toString()
                 cookies[key] = value
                 preferences.edit().putString(key, value).apply()
             }
         }
+    }
+
+    private data class CookieKeyMeta(val domain: String, val path: String, val hostOnly: Boolean)
+
+    private fun cookieKey(cookie: Cookie): String {
+        val scope = if (cookie.hostOnly) "host" else "domain"
+        return "${cookie.name}\u0000${cookie.domain}\u0000${cookie.path}\u0000$scope"
+    }
+
+    private fun parseCookieKey(key: String): CookieKeyMeta? {
+        if ('\u0000' in key) {
+            val parts = key.split('\u0000')
+            if (parts.size != 4) return null
+            return CookieKeyMeta(domain = parts[1], path = parts[2], hostOnly = parts[3] == "host")
+        }
+        // Legacy fallback for keys persisted before NUL-delimited format.
+        val hostOnly = key.endsWith("|host")
+        val withoutScope = key.removeSuffix("|host").removeSuffix("|domain")
+        val sep = withoutScope.lastIndexOf('@')
+        if (sep < 0) return null
+        return CookieKeyMeta(domain = withoutScope.substring(sep + 1), path = "/", hostOnly = hostOnly)
     }
 
     private fun Cookie.asWebViewCookie(url: HttpUrl): Cookie {
@@ -196,7 +218,7 @@ class CloudflareBypassInterceptor(
 
     private fun awaitSolve(url: HttpUrl, lock: Mutex): Boolean {
         val result = CompletableFuture<Boolean>()
-        scope.launch {
+        val job = scope.launch {
             try {
                 result.complete(lock.withLock {
                     if (cookieJar.loadForRequest(url).any { it.name == "cf_clearance" }) true
@@ -213,9 +235,11 @@ class CloudflareBypassInterceptor(
         return try {
             result.get(timeoutSeconds, TimeUnit.SECONDS)
         } catch (interrupted: InterruptedException) {
+            job.cancel()
             Thread.currentThread().interrupt()
             false
         } catch (_: Exception) {
+            job.cancel()
             false
         }
     }

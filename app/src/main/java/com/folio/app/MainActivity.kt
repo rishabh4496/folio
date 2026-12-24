@@ -7,19 +7,24 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import com.folio.core.designsystem.theme.isDarkFolioTheme
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +40,7 @@ import com.folio.core.domain.model.SourceKind
 import com.folio.core.domain.model.EpisodeStream
 import com.folio.core.domain.repository.ExtensionRepoRepository
 import com.folio.core.domain.repository.LibraryRepository
+import com.folio.core.designsystem.theme.FolioColorMode
 import com.folio.core.designsystem.theme.FolioTheme
 import com.folio.core.designsystem.theme.FolioThemePreset
 import com.folio.feature.settings.FirstRunSetupWizard
@@ -94,6 +100,8 @@ class MainActivity : FragmentActivity() {
     private var pendingRepo by mutableStateOf<PendingRepoLink?>(null)
     private var setupComplete by mutableStateOf(false)
     private var selectedTheme by mutableStateOf(FolioThemePreset.OBSIDIAN_OLED)
+    private var selectedColorMode by mutableStateOf(FolioColorMode.SYSTEM)
+    private var selectedGlassDensity by mutableFloatStateOf(0f)
     private var pendingWidgetMediaId by mutableStateOf<Long?>(null)
     var extensionActionStates by mutableStateOf<Map<String, ExtensionActionState>>(emptyMap())
         private set
@@ -102,7 +110,10 @@ class MainActivity : FragmentActivity() {
     private val uninstallLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val packageName = pendingUninstallPackage ?: return@registerForActivityResult
         pendingUninstallPackage = null
-        if (result.resultCode == Activity.RESULT_OK) extensionVersions.edit { remove(packageName) }
+        val stillInstalled = isExtensionPackageInstalled(packageName)
+        if (result.resultCode == Activity.RESULT_OK || !stillInstalled) {
+            extensionVersions.edit { remove(packageName) }
+        }
         extensionActionStates = extensionActionStates - packageName
     }
 
@@ -112,9 +123,25 @@ class MainActivity : FragmentActivity() {
         pendingWidgetMediaId = intent.mediaIdFromWidget()
         setupComplete = FolioSettingsPreferences.setupComplete(this)
         selectedTheme = FolioSettingsPreferences.theme(this)
+        selectedColorMode = FolioSettingsPreferences.colorMode(this)
+        selectedGlassDensity = FolioSettingsPreferences.glassDensity(this)
+        applySecureScreenFlag(FolioSettingsPreferences.screenCaptureProtection(this))
         enableEdgeToEdge()
         setContent {
-            FolioTheme(preset = selectedTheme) {
+            val useDarkTheme = isDarkFolioTheme(selectedTheme, isSystemInDarkTheme(), selectedColorMode)
+            LaunchedEffect(useDarkTheme) {
+                val barStyle = if (useDarkTheme) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+            FolioTheme(
+                preset = selectedTheme,
+                colorMode = selectedColorMode,
+                glassDensity = selectedGlassDensity,
+            ) {
                 ReportDrawn()
                 FolioAppLockGate {
                     Surface(modifier = Modifier.fillMaxSize()) {
@@ -130,12 +157,14 @@ class MainActivity : FragmentActivity() {
                                     onSyncRepositories = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
                                     onImportParserPlugin = ::importParserPlugin,
                                     initialMediaId = pendingWidgetMediaId,
+                                    onWidgetMediaConsumed = { pendingWidgetMediaId = null },
                                 )
                             } else {
                                 FirstRunSetupWizard(
                                     onComplete = ::finishSetup,
                                     onSkip = ::finishSetup,
                                     onSyncStores = { extensionRepoRefreshCoordinator.refreshEnabledRepositories() },
+                                    onThemeChanged = ::updateTheme,
                                 )
                             }
                         }
@@ -165,12 +194,31 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        applySecureScreenFlag(FolioSettingsPreferences.screenCaptureProtection(this))
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingRepo = ExtensionRepoLinkParser.parse(intent.data)
-        pendingWidgetMediaId = intent.mediaIdFromWidget()
+        ExtensionRepoLinkParser.parse(intent.data)?.let { pendingRepo = it }
+        intent.mediaIdFromWidget()?.let { pendingWidgetMediaId = it }
     }
+
+    fun applySecureScreenFlag(enabled: Boolean) {
+        if (enabled) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    private fun isExtensionPackageInstalled(packageName: String): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= 33) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0)
+        }
+    }.isSuccess
 
     private fun PendingRepoLink.toExtensionRepo(): ExtensionRepo = ExtensionRepo(
         id = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).take(8)
@@ -187,6 +235,14 @@ class MainActivity : FragmentActivity() {
 
     fun updateTheme(theme: FolioThemePreset) {
         selectedTheme = theme
+    }
+
+    fun updateColorMode(colorMode: FolioColorMode) {
+        selectedColorMode = colorMode
+    }
+
+    fun updateGlassDensity(density: Float) {
+        selectedGlassDensity = density.coerceIn(0f, 1f)
     }
 
     @Suppress("DEPRECATION")
@@ -226,7 +282,9 @@ class MainActivity : FragmentActivity() {
     fun requestExtensionUninstall(packageName: String) {
         pendingUninstallPackage = packageName
         extensionActionStates = extensionActionStates + (packageName to ExtensionActionState.UNINSTALLING)
-        uninstallLauncher.launch(Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null)))
+        val deleteIntent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", packageName, null))
+            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+        uninstallLauncher.launch(deleteIntent)
     }
 
     fun downloadMedia(media: MediaItem) {
@@ -349,40 +407,48 @@ class MainActivity : FragmentActivity() {
 
     private fun importParserPlugin(uri: android.net.Uri) {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                val displayName = contentResolver.query(
-                    uri,
-                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }.orEmpty()
-                val extension = displayName.substringAfterLast('.', "").lowercase()
-                require(extension == "jar" || extension == "apk") { "Choose a .jar or .apk parser plugin." }
-                val staging = File.createTempFile("folio-parser-import-", ".$extension", cacheDir)
+            val statusMessage = withContext(Dispatchers.IO) {
                 try {
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var totalBytes = 0L
-                    requireNotNull(contentResolver.openInputStream(uri)) { "Unable to open parser plugin." }.use { input ->
-                        staging.outputStream().buffered().use { output ->
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                totalBytes += count
-                                check(totalBytes <= 128L * 1024 * 1024) { "Parser plugin exceeds the 128 MiB limit." }
-                                digest.update(buffer, 0, count)
-                                output.write(buffer, 0, count)
+                    val displayName = contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null,
+                    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }.orEmpty()
+                    val extension = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    require(extension == "jar" || extension == "apk") { "Choose a .jar or .apk parser plugin." }
+                    val staging = File.createTempFile("folio-parser-import-", ".$extension", cacheDir)
+                    try {
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var totalBytes = 0L
+                        requireNotNull(contentResolver.openInputStream(uri)) { "Unable to open parser plugin." }.use { input ->
+                            staging.outputStream().buffered().use { output ->
+                                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    totalBytes += count
+                                    check(totalBytes <= MAX_EXTENSION_APK_BYTES) { "Parser plugin exceeds the 128 MiB limit." }
+                                    digest.update(buffer, 0, count)
+                                    output.write(buffer, 0, count)
+                                }
                             }
                         }
+                        val sha256 = digest.digest().joinToString("") { "%02x".format(Locale.ROOT, it.toInt() and 0xff) }
+                        val artifact = parserPluginLoader.installVerified(staging.inputStream(), sha256, extension)
+                        parserPluginLoader.loadInstalled(artifact)
+                        "Parser plugin imported."
+                    } finally {
+                        staging.delete()
                     }
-                    val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    val artifact = parserPluginLoader.installVerified(staging.inputStream(), sha256, extension)
-                    parserPluginLoader.loadInstalled(artifact)
-                } finally {
-                    staging.delete()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    error.message ?: "Parser plugin import failed."
                 }
             }
+            Toast.makeText(this@MainActivity, statusMessage, Toast.LENGTH_LONG).show()
         }
     }
 

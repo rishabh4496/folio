@@ -24,7 +24,7 @@ class ParserBundleProvider @Inject constructor() {
 
     fun install(bundle: ParsersBundle) {
         require(bundle.apiVersion == ParsersBundleImpl.apiVersion) { "Parser plugin API version does not match Folio" }
-        if (bundle.version >= active.get().version) active.set(bundle)
+        active.updateAndGet { current -> if (bundle.version >= current.version) bundle else current }
     }
 }
 
@@ -39,7 +39,8 @@ class ParserPluginLoader @Inject constructor(
         require(url.startsWith("https://")) { "Parser plugins must use HTTPS" }
         require(sha256.matches(Regex("[a-fA-F0-9]{64}"))) { "Expected a SHA-256 hex digest" }
         val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use { response ->
+        val httpsClient = client.newBuilder().followSslRedirects(false).build()
+        httpsClient.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Parser download failed with HTTP ${response.code}" }
             val body = requireNotNull(response.body) { "Parser download has no body" }
             val extension = when {
@@ -72,12 +73,13 @@ class ParserPluginLoader @Inject constructor(
             } }
             check(MessageDigest.isEqual(digest.digest(), sha256.hexBytes())) { "Parser plugin SHA-256 mismatch" }
             val artifact = File(directory, "${sha256.lowercase()}.$extension")
-            if (artifact.exists()) check(artifact.delete()) { "Unable to replace parser plugin" }
-            check(temporary.renameTo(artifact)) { "Unable to publish parser plugin" }
-            if (!artifact.setReadOnly()) {
-                artifact.delete()
-                error("Unable to mark parser plugin read-only")
+            check(temporary.setReadOnly() && !temporary.canWrite()) { "Unable to mark parser plugin read-only" }
+            if (artifact.exists()) {
+                check(!artifact.canWrite()) { "Existing parser plugin is writable" }
+                temporary.delete()
+                return artifact
             }
+            check(temporary.renameTo(artifact)) { "Unable to publish parser plugin" }
             return artifact
         } catch (error: Exception) {
             temporary.delete()

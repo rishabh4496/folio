@@ -229,9 +229,17 @@ class FolioDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
         } catch (_: IOException) {
             val latest = store.get(id)
             if (latest != null && latest.status != FolioDownloadStatus.PAUSED) {
-                store.put(latest.copy(status = FolioDownloadStatus.QUEUED, error = "Download request failed; retrying."))
+                if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+                    fail(latest, "Download failed after repeated retries.")
+                } else {
+                    store.put(latest.copy(status = FolioDownloadStatus.QUEUED, error = "Download request failed; retrying."))
+                    Result.retry()
+                }
+            } else {
+                Result.retry()
             }
-            Result.retry()
+        } catch (_: NonRetryableDownloadException) {
+            store.get(id)?.let { fail(it, "Source rejected the download request.") } ?: Result.failure()
         } catch (_: Exception) {
             store.get(id)?.let { fail(it, "Download failed. Retry from the queue.") } ?: Result.failure()
         }
@@ -257,16 +265,39 @@ class FolioDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
         val offset = if (partial.isFile) partial.length().coerceAtLeast(0) else 0
         val response = resolver.open(record.contentKey, offset, record.etag)
         response.body.use { body ->
+            if (response.statusCode in NON_RETRYABLE_STATUS_CODES) {
+                throw NonRetryableDownloadException("Source returned HTTP ${response.statusCode}.")
+            }
             if (response.statusCode !in 200..299) throw IOException("Source returned HTTP ${response.statusCode}.")
             if (response.statusCode == 206 && offset == 0L) throw IOException("Source returned a range without a resume offset.")
+            val etagMismatch = offset > 0L &&
+                response.statusCode == 206 &&
+                record.etag != null &&
+                response.etag != null &&
+                record.etag != response.etag
+            if (etagMismatch) throw IOException("Remote file changed while resuming download.")
             val append = shouldAppendRange(offset, response.statusCode)
             partial.openOutputStream(append).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 var copied = if (append) offset else 0L
+                var lastPersistedBytes = copied
+                var lastPersistedAtMs = System.currentTimeMillis()
                 while (true) {
                     currentCoroutineContext().ensureActive()
-                    if (!store.updateProgress(record.id, copied, response.totalBytes, response.etag)) {
-                        throw CancellationException("Download paused or removed.")
+                    val now = System.currentTimeMillis()
+                    if (copied - lastPersistedBytes >= PROGRESS_PERSIST_STEP_BYTES ||
+                        now - lastPersistedAtMs >= PROGRESS_PERSIST_INTERVAL_MS
+                    ) {
+                        if (!store.updateProgress(record.id, copied, response.totalBytes, response.etag)) {
+                            throw CancellationException("Download paused or removed.")
+                        }
+                        lastPersistedBytes = copied
+                        lastPersistedAtMs = now
+                    } else {
+                        val current = store.get(record.id)
+                        if (current == null || current.status == FolioDownloadStatus.PAUSED) {
+                            throw CancellationException("Download paused or removed.")
+                        }
                     }
                     val count = body.read(buffer)
                     if (count < 0) break
@@ -326,8 +357,14 @@ class FolioDownloadWorker(context: Context, parameters: WorkerParameters) : Coro
         const val KEY_JOB_ID = "job_id"
         private const val NOTIFICATION_CHANNEL_ID = "folio_downloads"
         private const val NOTIFICATION_ID = 0xF0110
+        private const val PROGRESS_PERSIST_STEP_BYTES = 256L * 1024L
+        private const val PROGRESS_PERSIST_INTERVAL_MS = 500L
+        private const val MAX_RETRY_ATTEMPTS = 5
+        private val NON_RETRYABLE_STATUS_CODES = setOf(400, 401, 403, 404, 405, 410, 414, 451)
     }
 }
+
+private class NonRetryableDownloadException(message: String) : Exception(message)
 
 internal fun shouldAppendRange(offsetBytes: Long, responseCode: Int): Boolean = offsetBytes > 0 && responseCode == 206
 

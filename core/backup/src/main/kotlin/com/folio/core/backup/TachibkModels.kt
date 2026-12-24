@@ -797,7 +797,7 @@ class BackupProtoMapperImpl : BackupProtoMapper {
     }
 
     private fun TachibkAnimeWire.toDomain(): BackupMedia {
-        val mediaId = id ?: stableId("$source:$url")
+        val mediaId = id?.takeIf { it != 0L } ?: stableId("$source:$url")
         val anime = AnimeItem(
             id = mediaId,
             sourceId = source,
@@ -1176,19 +1176,20 @@ private fun InputStream.skipLengthDelimited() {
     skipFully(length)
 }
 
-private fun InputStream.skipWireValue(fieldNumber: Int, wireType: Int) {
+private fun InputStream.skipWireValue(fieldNumber: Int, wireType: Int, depth: Int = 0) {
     when (wireType) {
         WIRE_VARINT -> readVarintOrEof() ?: throw IOException("Truncated protobuf varint")
         WIRE_FIXED64 -> skipFully(Long.SIZE_BYTES.toLong())
         WIRE_LENGTH_DELIMITED -> skipLengthDelimited()
-        WIRE_START_GROUP -> skipGroup(fieldNumber)
+        WIRE_START_GROUP -> skipGroup(fieldNumber, depth + 1)
         WIRE_END_GROUP -> Unit
         WIRE_FIXED32 -> skipFully(Int.SIZE_BYTES.toLong())
         else -> throw IOException("Invalid protobuf wire type: $wireType")
     }
 }
 
-private fun InputStream.skipGroup(startFieldNumber: Int) {
+private fun InputStream.skipGroup(startFieldNumber: Int, depth: Int = 1) {
+    if (depth > MAX_PROTO_GROUP_DEPTH) throw IOException("Protobuf group nesting limit exceeded")
     while (true) {
         val tag = readVarintOrEof() ?: throw IOException("Unterminated protobuf group")
         val fieldNumber = (tag ushr 3).toInt()
@@ -1198,9 +1199,11 @@ private fun InputStream.skipGroup(startFieldNumber: Int) {
             if (fieldNumber != startFieldNumber) throw IOException("Mismatched protobuf end group")
             return
         }
-        skipWireValue(fieldNumber, wireType)
+        skipWireValue(fieldNumber, wireType, depth)
     }
 }
+
+private const val MAX_PROTO_GROUP_DEPTH = 64
 
 private fun InputStream.skipFully(byteCount: Long) {
     var remaining = byteCount

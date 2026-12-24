@@ -1,6 +1,7 @@
 package com.folio.feature.browse.ui
 
 import com.folio.core.domain.model.SourceContentRating
+import com.folio.core.domain.model.UnifiedSourceDescriptor
 import java.util.Locale
 
 enum class ExtensionAction { INSTALL, UPDATE, UNINSTALL }
@@ -36,10 +37,33 @@ fun filterExtensionListings(
 ): List<BrowseExtensionListing> {
     val normalizedQuery = query.trim().lowercase(Locale.ROOT)
     return listings.filter { listing ->
-        (normalizedQuery.isEmpty() || listing.name.lowercase(Locale.ROOT).contains(normalizedQuery)) &&
+        (
+            normalizedQuery.isEmpty() ||
+                listing.name.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+                listing.packageName.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+                listing.language.lowercase(Locale.ROOT).contains(normalizedQuery)
+            ) &&
             (languages.isEmpty() || listing.language in languages) &&
             (ratings.isEmpty() || listing.contentRating in ratings)
     }.sortedBy { it.name.lowercase(Locale.ROOT) }
+}
+
+fun filterBuiltInSources(
+    sources: List<UnifiedSourceDescriptor>,
+    query: String = "",
+    languages: Set<String> = emptySet(),
+    enabledOnly: Boolean = false,
+): List<UnifiedSourceDescriptor> {
+    val normalizedQuery = query.trim().lowercase(Locale.ROOT)
+    return sources.filter { source ->
+        (!enabledOnly || source.enabled) &&
+            (
+                normalizedQuery.isEmpty() ||
+                    source.name.lowercase(Locale.ROOT).contains(normalizedQuery) ||
+                    source.language.lowercase(Locale.ROOT).contains(normalizedQuery)
+                ) &&
+            (languages.isEmpty() || source.language in languages)
+    }.sortedWith(compareByDescending<UnifiedSourceDescriptor> { it.enabled }.thenBy { it.name.lowercase(Locale.ROOT) })
 }
 
 fun extensionActions(listing: BrowseExtensionListing): List<ExtensionAction> = when (listing.actionState) {

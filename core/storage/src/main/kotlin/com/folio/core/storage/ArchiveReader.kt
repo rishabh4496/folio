@@ -44,7 +44,18 @@ class ArchiveReader(private val archive: UniFile) : Closeable {
             val source = BoundedRandomAccessInputStream(file, entry.compressedSize)
             return when (entry.method) {
                 STORED -> source
-                DEFLATED -> InflaterInputStream(source, Inflater(true), BUFFER_SIZE)
+                DEFLATED -> {
+                    val inflater = Inflater(true)
+                    object : InflaterInputStream(source, inflater, BUFFER_SIZE) {
+                        override fun close() {
+                            try {
+                                super.close()
+                            } finally {
+                                inflater.end()
+                            }
+                        }
+                    }
+                }
                 else -> throw IOException("Unsupported ZIP compression method: ${entry.method}")
             }
         } catch (error: Throwable) {
@@ -163,7 +174,11 @@ private class BoundedRandomAccessInputStream(
     override fun read(): Int {
         if (remaining <= 0) return -1
         val byte = ByteArray(1)
-        file.read(byte)
+        try {
+            file.read(byte)
+        } catch (_: EOFException) {
+            return -1
+        }
         remaining--
         return byte[0].toInt() and 0xff
     }

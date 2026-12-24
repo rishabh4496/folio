@@ -61,6 +61,7 @@ import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -80,7 +81,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
@@ -88,7 +91,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.transformations
 import com.folio.core.designsystem.component.FolioGlassBottomSheet
@@ -143,10 +145,11 @@ fun FolioReaderScreen(
         DefaultFolioReaderPage(page, pageModifier, context, readerAiTransformation)
     },
 ) {
+    val pageKeys = remember(pages) { pages.map(FolioReaderPage::key) }
     var settings by rememberSaveable(initialSettings, stateSaver = folioReaderSettingsSaver) {
         mutableStateOf(initialSettings)
     }
-    var currentPage by rememberSaveable(pages.map { it.key }, initialPage) {
+    var currentPage by rememberSaveable(pageKeys, initialPage) {
         mutableIntStateOf(initialPage.coerceInPageIndex(pages.size))
     }
     var chromeState by rememberSaveable(stateSaver = readerChromeStateSaver) {
@@ -159,10 +162,6 @@ fun FolioReaderScreen(
     val decodeBudget = remember { ReaderDecodeBudget() }
     val latestOnPageChanged by rememberUpdatedState(onPageChanged)
 
-    DisposableEffect(readerAiTransformation) {
-        onDispose { readerAiTransformation?.close() }
-    }
-
     fun updateSettings(next: FolioReaderSettings, persistVisualSettings: Boolean = false) {
         settings = next
         onSettingsChanged(next)
@@ -174,9 +173,8 @@ fun FolioReaderScreen(
         val repositorySourceId = sourceId ?: return@LaunchedEffect
         val repositoryMediaType = mediaType ?: return@LaunchedEffect
         repository.observePreset(repositorySourceId, repositoryMediaType).collect { preset ->
-            if (preset != null) {
+            if (preset != null && !visualSettingsDirty) {
                 settings = preset.settingsJson.applyVisualSettings(settings)
-                visualSettingsDirty = false
             }
         }
     }
@@ -233,7 +231,9 @@ fun FolioReaderScreen(
         }
     }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(focusRequester) { focusRequester.requestFocus() }
+    LaunchedEffect(focusRequester, settingsVisible, findUnavailable) {
+        if (!settingsVisible && !findUnavailable) focusRequester.requestFocus()
+    }
 
     Box(
         modifier = modifier
@@ -242,25 +242,25 @@ fun FolioReaderScreen(
             .focusRequester(focusRequester)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                if (event.isCtrlPressed && event.key == Key.F) {
-                    onFindRequested?.invoke() ?: run { chromeState = chromeState.copy(findUnavailable = true) }
-                    return@onKeyEvent true
-                }
-                if (event.key == Key.Escape) {
-                    when {
-                        settingsVisible -> chromeState = chromeState.copy(settingsVisible = false)
-                        !hudVisible -> chromeState = chromeState.copy(hudVisible = true)
-                        else -> onBack()
+                when (
+                    readerKeyboardAction(
+                        key = event.key,
+                        controlPressed = event.isCtrlPressed,
+                        shiftPressed = event.isShiftPressed,
+                        altPressed = event.isAltPressed,
+                        settingsVisible = settingsVisible,
+                        hudVisible = hudVisible,
+                        rightToLeft = rightToLeft,
+                    ) ?: return@onKeyEvent false
+                ) {
+                    ReaderKeyboardAction.FIND -> {
+                        onFindRequested?.invoke() ?: run { chromeState = chromeState.copy(findUnavailable = true) }
                     }
-                    return@onKeyEvent true
-                }
-                if (settingsVisible) return@onKeyEvent false
-                when (event.key) {
-                    Key.DirectionLeft -> navigateBy(if (rightToLeft) 1 else -1)
-                    Key.DirectionRight -> navigateBy(if (rightToLeft) -1 else 1)
-                    Key.PageUp -> navigateBy(-1)
-                    Key.PageDown, Key.Spacebar -> navigateBy(1)
-                    else -> return@onKeyEvent false
+                    ReaderKeyboardAction.CLOSE_SETTINGS -> chromeState = chromeState.copy(settingsVisible = false)
+                    ReaderKeyboardAction.SHOW_HUD -> chromeState = chromeState.copy(hudVisible = true)
+                    ReaderKeyboardAction.BACK -> onBack()
+                    ReaderKeyboardAction.PREVIOUS_PAGE -> navigateBy(-1)
+                    ReaderKeyboardAction.NEXT_PAGE -> navigateBy(1)
                 }
                 true
             }
@@ -331,41 +331,75 @@ fun FolioReaderScreen(
                     .imePadding()
                     .padding(horizontal = 16.dp, vertical = 18.dp),
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    ReaderActionButton(
-                        "‹",
-                        "Previous page",
-                        onClick = { navigateBy(-1) },
-                        enabled = activePageIndex > 0,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = unitTitle,
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (pages.isEmpty()) "No pages" else "${activePageIndex + 1} of ${pages.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (pages.size > 1) {
+                        var isScrubbing by remember { mutableStateOf(false) }
+                        val sliderState = remember(pages.size) {
+                            SliderState(
+                                value = activePageIndex.toFloat(),
+                                trackRange = 0f..pages.lastIndex.toFloat(),
+                            )
+                        }
+                        LaunchedEffect(activePageIndex, isScrubbing, sliderState) {
+                            if (!isScrubbing) sliderState.value = activePageIndex.toFloat()
+                        }
+                        val shownIndex = sliderState.value.toInt().coerceInPageIndex(pages.size)
+                        Slider(
+                            state = sliderState,
+                            onValueChange = { value ->
+                                isScrubbing = true
+                                sliderState.value = value
+                            },
+                            onValueChangeFinished = {
+                                val target = sliderState.value.toInt().coerceInPageIndex(pages.size)
+                                isScrubbing = false
+                                currentPage = target
+                                latestOnPageChanged(target)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = "Page scrubber, page ${shownIndex + 1} of ${pages.size}" },
                         )
                     }
-                    ReaderActionButton(
-                        "›",
-                        "Next page",
-                        onClick = { navigateBy(1) },
-                        enabled = activePageIndex < pages.lastIndex,
-                    )
-                    ReaderActionButton(
-                        "Aa",
-                        "Open reading settings",
-                        onClick = { chromeState = chromeState.copy(settingsVisible = true) },
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ReaderActionButton(
+                            "‹",
+                            "Previous page",
+                            onClick = { navigateBy(-1) },
+                            enabled = activePageIndex > 0,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = unitTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (pages.isEmpty()) "No pages" else "${activePageIndex + 1} of ${pages.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        ReaderActionButton(
+                            "›",
+                            "Next page",
+                            onClick = { navigateBy(1) },
+                            enabled = activePageIndex < pages.lastIndex,
+                        )
+                        ReaderActionButton(
+                            "Aa",
+                            "Open reading settings",
+                            onClick = { chromeState = chromeState.copy(settingsVisible = true) },
+                        )
+                    }
                 }
             }
         }
@@ -424,17 +458,24 @@ private fun ReaderViewport(
                 initialPage = targetPage.coerceInPageIndex(pages.size),
                 pageCount = { pages.size },
             )
-            LaunchedEffect(pagerState, targetPage) {
+            val latestTargetPage by rememberUpdatedState(targetPage)
+            LaunchedEffect(pagerState, targetPage, settings.eInkMode) {
                 val safeTarget = targetPage.coerceInPageIndex(pages.size)
-                if (pagerState.currentPage != safeTarget) pagerState.animateScrollToPage(safeTarget)
+                if (pagerState.settledPage != safeTarget) {
+                    if (settings.eInkMode) pagerState.scrollToPage(safeTarget)
+                    else pagerState.animateScrollToPage(safeTarget)
+                }
             }
             LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.currentPage }.distinctUntilChanged().collect(onPageChanged)
+                snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { settled ->
+                    if (settled != latestTargetPage) onPageChanged(settled)
+                }
             }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 reverseLayout = rightToLeft,
+                beyondViewportPageCount = 1,
                 key = { pages[it].key },
             ) { index ->
                 ReaderPageCanvas(
@@ -442,6 +483,7 @@ private fun ReaderViewport(
                     modifier = Modifier.fillMaxSize(),
                     settings = settings,
                     isOnscreen = pagerState.currentPage == index,
+                    shouldDecode = index in (pagerState.currentPage - 1)..(pagerState.currentPage + 1),
                     decodeBudget = decodeBudget,
                     onTapZone = onTapZone,
                     pageContent = pageContent,
@@ -454,16 +496,23 @@ private fun ReaderViewport(
                 initialPage = targetPage.coerceInPageIndex(pages.size),
                 pageCount = { pages.size },
             )
-            LaunchedEffect(pagerState, targetPage) {
+            val latestTargetPage by rememberUpdatedState(targetPage)
+            LaunchedEffect(pagerState, targetPage, settings.eInkMode) {
                 val safeTarget = targetPage.coerceInPageIndex(pages.size)
-                if (pagerState.currentPage != safeTarget) pagerState.animateScrollToPage(safeTarget)
+                if (pagerState.settledPage != safeTarget) {
+                    if (settings.eInkMode) pagerState.scrollToPage(safeTarget)
+                    else pagerState.animateScrollToPage(safeTarget)
+                }
             }
             LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.currentPage }.distinctUntilChanged().collect(onPageChanged)
+                snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { settled ->
+                    if (settled != latestTargetPage) onPageChanged(settled)
+                }
             }
             VerticalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
                 key = { pages[it].key },
             ) { index ->
                 ReaderPageCanvas(
@@ -471,6 +520,7 @@ private fun ReaderViewport(
                     modifier = Modifier.fillMaxSize(),
                     settings = settings,
                     isOnscreen = pagerState.currentPage == index,
+                    shouldDecode = index in (pagerState.currentPage - 1)..(pagerState.currentPage + 1),
                     decodeBudget = decodeBudget,
                     onTapZone = onTapZone,
                     pageContent = pageContent,
@@ -483,17 +533,25 @@ private fun ReaderViewport(
             val spreadCount = (pages.size + slots - 1) / slots
             val initialSpread = (targetPage / slots).coerceIn(0, spreadCount - 1)
             val pagerState = rememberPagerState(initialPage = initialSpread, pageCount = { spreadCount })
-            LaunchedEffect(pagerState, targetPage, slots) {
+            val latestTargetPage by rememberUpdatedState(targetPage)
+            LaunchedEffect(pagerState, targetPage, slots, settings.eInkMode) {
                 val targetSpread = (targetPage / slots).coerceIn(0, spreadCount - 1)
-                if (pagerState.currentPage != targetSpread) pagerState.animateScrollToPage(targetSpread)
+                if (pagerState.settledPage != targetSpread) {
+                    if (settings.eInkMode) pagerState.scrollToPage(targetSpread)
+                    else pagerState.animateScrollToPage(targetSpread)
+                }
             }
             LaunchedEffect(pagerState, slots) {
-                snapshotFlow { pagerState.currentPage * slots }.distinctUntilChanged().collect(onPageChanged)
+                snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { spread ->
+                    // Preserve an odd initialPage belonging to the currently displayed spread.
+                    if (latestTargetPage / slots != spread) onPageChanged(spread * slots)
+                }
             }
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 reverseLayout = rightToLeft,
+                beyondViewportPageCount = 1,
                 key = { spread -> pages[spread * slots].key },
             ) { spread ->
                 val firstIndex = spread * slots
@@ -505,6 +563,7 @@ private fun ReaderViewport(
                             modifier = Modifier.fillMaxSize(),
                             settings = settings,
                             isOnscreen = pagerState.currentPage == spread,
+                            shouldDecode = spread in (pagerState.currentPage - 1)..(pagerState.currentPage + 1),
                             decodeBudget = decodeBudget,
                             onTapZone = onTapZone,
                             pageContent = pageContent,
@@ -526,6 +585,7 @@ private fun ReaderViewport(
                                 modifier = Modifier.weight(leftPageWeight).fillMaxSize(),
                                 settings = settings,
                                 isOnscreen = pagerState.currentPage == spread,
+                                shouldDecode = spread in (pagerState.currentPage - 1)..(pagerState.currentPage + 1),
                                 decodeBudget = decodeBudget,
                                 onTapZone = onTapZone,
                                 pageContent = pageContent,
@@ -540,6 +600,7 @@ private fun ReaderViewport(
                                 modifier = Modifier.weight(rightPageWeight).fillMaxSize(),
                                 settings = settings,
                                 isOnscreen = pagerState.currentPage == spread,
+                                shouldDecode = spread in (pagerState.currentPage - 1)..(pagerState.currentPage + 1),
                                 decodeBudget = decodeBudget,
                                 onTapZone = onTapZone,
                                 pageContent = pageContent,
@@ -554,21 +615,39 @@ private fun ReaderViewport(
 
         FolioReaderLayout.CONTINUOUS_WEBTOON -> {
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = targetPage.coerceInPageIndex(pages.size))
-            val visibleItems by remember(listState) {
-                derivedStateOf { listState.layoutInfo.visibleItemsInfo.mapTo(mutableSetOf()) { it.index } }
+            val visibleRanges by remember(listState, pages.size) {
+                derivedStateOf {
+                    val items = listState.layoutInfo.visibleItemsInfo
+                    if (items.isEmpty()) {
+                        IntRange.EMPTY to IntRange.EMPTY
+                    } else {
+                        val first = items.first().index
+                        val last = items.last().index
+                        (first..last) to readerPrefetchRange(first, last, pages.size)
+                    }
+                }
             }
-            LaunchedEffect(listState, targetPage) {
+            LaunchedEffect(listState, targetPage, settings.eInkMode) {
                 val safeTarget = targetPage.coerceInPageIndex(pages.size)
-                if (listState.firstVisibleItemIndex != safeTarget) listState.animateScrollToItem(safeTarget)
+                if (listState.firstVisibleItemIndex != safeTarget) {
+                    if (settings.eInkMode) listState.scrollToItem(safeTarget)
+                    else listState.animateScrollToItem(safeTarget)
+                }
             }
             LaunchedEffect(listState) {
                 snapshotFlow { listState.firstVisibleItemIndex }.distinctUntilChanged().collect(onPageChanged)
             }
             LaunchedEffect(listState, settings.autoScroll, settings.autoScrollSpeed) {
                 if (settings.autoScroll) {
-                    while (isActive) {
-                        listState.scrollBy(settings.autoScrollSpeed.coerceIn(8f, 240f) / 60f)
-                        delay(16L)
+                    var previousFrameNanos = 0L
+                    while (isActive && listState.canScrollForward) {
+                        val frameNanos = withFrameNanos { it }
+                        if (previousFrameNanos != 0L) {
+                            val distance = readerAutoScrollDistance(settings.autoScrollSpeed, frameNanos - previousFrameNanos)
+                            val consumed = listState.scrollBy(distance)
+                            if (distance > 0f && consumed == 0f && !listState.canScrollForward) break
+                        }
+                        previousFrameNanos = frameNanos
                     }
                 }
             }
@@ -584,7 +663,8 @@ private fun ReaderViewport(
                         page = page,
                         modifier = Modifier.fillMaxWidth().aspectRatio(aspectRatio.coerceIn(0.12f, 1.2f)),
                         settings = settings,
-                        isOnscreen = index in visibleItems,
+                        isOnscreen = index in visibleRanges.first,
+                        shouldDecode = index in visibleRanges.second,
                         decodeBudget = decodeBudget,
                         onTapZone = onTapZone,
                         pageContent = pageContent,
@@ -601,6 +681,7 @@ private fun ReaderPageCanvas(
     page: FolioReaderPage,
     settings: FolioReaderSettings,
     isOnscreen: Boolean,
+    shouldDecode: Boolean = isOnscreen,
     decodeBudget: ReaderDecodeBudget,
     onTapZone: (FolioReaderTapZone) -> Unit,
     pageContent: @Composable (FolioReaderPage, Modifier, FolioReaderRenderContext) -> Unit,
@@ -619,22 +700,33 @@ private fun ReaderPageCanvas(
             byteBudget = READER_DECODE_VRAM_BUDGET_BYTES / MAX_ACTIVE_PAGE_DECODES,
         )
         val pageMemoryBytes = targetDecodeSize.pixelCount * RGBA_BYTES_PER_PIXEL
-        val hasDecodeBudget = isOnscreen && decodeBudget.retain(page.key, pageMemoryBytes, isOnscreen = true)
+        val hasDecodeBudget = remember(page.key, targetDecodeSize, isOnscreen, shouldDecode, decodeBudget) {
+            shouldDecode && decodeBudget.retain(page.key, pageMemoryBytes, isOnscreen)
+        }
         val context = FolioReaderRenderContext(
             settings = settings,
             viewportSize = viewportSize,
             targetDecodeSize = targetDecodeSize,
-            isOnscreen = hasDecodeBudget,
+            isOnscreen = isOnscreen,
             decodeBudget = decodeBudget,
             onTapZone = onTapZone,
         )
-        DisposableEffect(page.key, isOnscreen, decodeBudget) {
-            if (!isOnscreen) decodeBudget.setOnscreen(page.key, false)
+        DisposableEffect(page.key, isOnscreen, shouldDecode, hasDecodeBudget, decodeBudget) {
+            if (hasDecodeBudget) decodeBudget.setOnscreen(page.key, isOnscreen)
             onDispose {
-                if (isOnscreen) decodeBudget.setOnscreen(page.key, false)
+                if (hasDecodeBudget) decodeBudget.setOnscreen(page.key, false)
             }
         }
-        val pageColorFilter = remember(settings) { readerColorFilter(settings) }
+        val pageColorFilter = remember(
+            settings.visualPreset,
+            settings.eInkMode,
+            settings.inverted,
+            settings.contrast,
+            settings.gamma,
+            settings.brightness,
+            settings.blackLevel,
+            settings.sepia,
+        ) { readerColorFilter(settings) }
         val imageEnhancementModifier = when {
             settings.eInkMode || settings.visualPreset == FolioReaderVisualPreset.E_INK -> Modifier
             settings.visualPreset == FolioReaderVisualPreset.CRISP_MANGA_4K ->
@@ -688,16 +780,13 @@ private fun DefaultFolioReaderPage(
         val androidContext = LocalContext.current
         val decodeSize = context.targetDecodeSize ?: context.viewportSize
         val enhance = readerAiTransformation != null && !context.settings.eInkMode &&
-            context.settings.visualPreset in setOf(
-                FolioReaderVisualPreset.AUTO_HARDWARE_BOOST,
-                FolioReaderVisualPreset.CRISP_MANGA_4K,
-            )
+            (context.settings.visualPreset == FolioReaderVisualPreset.AUTO_HARDWARE_BOOST ||
+                context.settings.visualPreset == FolioReaderVisualPreset.CRISP_MANGA_4K)
         val imageTransformation = readerAiTransformation.takeIf { enhance }
         val imageRequest = remember(model, decodeSize, imageTransformation) {
             ImageRequest.Builder(androidContext)
                 .data(model)
                 .size(decodeSize.width, decodeSize.height)
-                .memoryCachePolicy(CachePolicy.DISABLED)
                 .apply {
                     if (imageTransformation != null) transformations(imageTransformation)
                 }

@@ -9,6 +9,50 @@ import org.junit.Test
 
 class FolioThemePaletteTest {
     @Test
+    fun presetDefaultsFollowTheirDesignedAppearanceInsteadOfSystemBrightness() {
+        assertTrue(defaultDarkTheme(FolioThemePreset.OBSIDIAN_OLED, systemDarkTheme = false))
+        assertTrue(defaultDarkTheme(FolioThemePreset.AURORA_LIQUID_GLASS, systemDarkTheme = false))
+        assertTrue(defaultDarkTheme(FolioThemePreset.CYBER_SLATE, systemDarkTheme = false))
+        assertFalse(defaultDarkTheme(FolioThemePreset.ARCHIVAL_SEPIA, systemDarkTheme = true))
+        assertFalse(defaultDarkTheme(FolioThemePreset.E_INK_MONO, systemDarkTheme = true))
+        assertTrue(defaultDarkTheme(FolioThemePreset.MATERIAL_DYNAMIC, systemDarkTheme = true))
+        assertFalse(defaultDarkTheme(FolioThemePreset.MATERIAL_DYNAMIC, systemDarkTheme = false))
+        assertFalse(
+            defaultDarkTheme(
+                FolioThemePreset.MATERIAL_DYNAMIC,
+                systemDarkTheme = true,
+                colorMode = FolioColorMode.LIGHT,
+            ),
+        )
+        assertTrue(
+            defaultDarkTheme(
+                FolioThemePreset.MATERIAL_DYNAMIC,
+                systemDarkTheme = false,
+                colorMode = FolioColorMode.DARK,
+            ),
+        )
+    }
+
+    @Test
+    fun fixedPresetsKeepTheirDesignedBrightnessWhenColorModeChanges() {
+        FolioThemePreset.entries
+            .filterNot { it == FolioThemePreset.MATERIAL_DYNAMIC }
+            .forEach { preset ->
+                val systemMode = defaultDarkTheme(preset, systemDarkTheme = false)
+                assertEquals(
+                    "$preset should keep its designed brightness in light mode",
+                    systemMode,
+                    defaultDarkTheme(preset, systemDarkTheme = false, colorMode = FolioColorMode.LIGHT),
+                )
+                assertEquals(
+                    "$preset should keep its designed brightness in dark mode",
+                    systemMode,
+                    defaultDarkTheme(preset, systemDarkTheme = false, colorMode = FolioColorMode.DARK),
+                )
+            }
+    }
+
+    @Test
     fun everyPresetSelectsAStableDistinctLightPalette() {
         val palettes = FolioThemePreset.values().map { preset ->
             presetColorScheme(preset, darkTheme = false)
@@ -46,6 +90,14 @@ class FolioThemePaletteTest {
 
         assertEquals(Color.Black, dark.background)
         assertEquals(Color(0xFFA9BFFF), dark.primary)
+    }
+
+    @Test
+    fun effectiveGlassDensitySanitizesNonFiniteValues() {
+        assertEquals(0f, effectiveGlassDensity(FolioThemePreset.CYBER_SLATE, Float.NaN))
+        assertEquals(0f, effectiveGlassDensity(FolioThemePreset.CYBER_SLATE, Float.POSITIVE_INFINITY))
+        assertEquals(0f, effectiveGlassDensity(FolioThemePreset.CYBER_SLATE, -0.5f))
+        assertEquals(1f, effectiveGlassDensity(FolioThemePreset.CYBER_SLATE, 1.8f))
     }
 
     @Test

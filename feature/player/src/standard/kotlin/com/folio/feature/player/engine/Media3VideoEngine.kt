@@ -112,7 +112,14 @@ class Media3VideoEngine(
         player = castPlayer ?: localPlayer
         player.addListener(listener)
         mediaSession = MediaSession.Builder(appContext, player).build()
-        FolioPlayerSessionRegistry.register(mediaSession)
+        try {
+            FolioPlayerSessionRegistry.register(mediaSession)
+        } catch (error: Throwable) {
+            player.removeListener(listener)
+            mediaSession.release()
+            (castPlayer ?: localPlayer).release()
+            throw error
+        }
         pollJob =
             scope.launch {
                 while (isActive) {
@@ -168,7 +175,7 @@ class Media3VideoEngine(
             player.seekTo(request.timestamps.resumePositionMs.coerceAtLeast(0L))
             player.playWhenReady = autoplay
             player.prepare()
-            startMediaSessionService()
+            if (autoplay) startMediaSessionService()
             publishSnapshot(null)
         }
     }
@@ -177,6 +184,7 @@ class Media3VideoEngine(
         withContext(mainDispatcher) {
             ensureOpen()
             player.play()
+            startMediaSessionService()
             publishSnapshot()
         }
     }

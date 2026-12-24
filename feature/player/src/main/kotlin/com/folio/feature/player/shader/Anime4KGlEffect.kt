@@ -19,6 +19,8 @@ class Anime4KGlEffect(
     private val hardwareProfile: EffectiveEnhancementProfile,
     val displayWidth: Int,
     val displayHeight: Int,
+    val useHdr: Boolean = false,
+    val comparisonSplitFraction: Float = 0f,
 ) : GlEffect {
     companion object {
         private val GLES_VERSION_REGEX = Regex("OpenGL ES(?:-[A-Z]+)?\\s+(\\d+)", RegexOption.IGNORE_CASE)
@@ -32,6 +34,7 @@ class Anime4KGlEffect(
             displayWidth: Int,
             displayHeight: Int,
             useHdr: Boolean,
+            comparisonSplitFraction: Float = 0f,
         ): Anime4KGlEffect? {
             val decision = Anime4KEffectPolicy.resolve(
                 requestedPreset = preset,
@@ -45,7 +48,14 @@ class Anime4KGlEffect(
             return if (decision.isNoOp) {
                 null
             } else {
-                Anime4KGlEffect(preset, hardwareProfile, displayWidth, displayHeight)
+                Anime4KGlEffect(
+                    preset = preset,
+                    hardwareProfile = hardwareProfile,
+                    displayWidth = displayWidth,
+                    displayHeight = displayHeight,
+                    useHdr = useHdr,
+                    comparisonSplitFraction = comparisonSplitFraction.coerceIn(0f, 1f),
+                )
             }
         }
     }
@@ -59,17 +69,39 @@ class Anime4KGlEffect(
             displayWidth = displayWidth,
             displayHeight = displayHeight,
             glesMajorVersion = currentGlEsMajorVersion(),
+            comparisonSplitFraction = comparisonSplitFraction.coerceIn(0f, 1f),
         )
 
     override fun isNoOp(inputWidth: Int, inputHeight: Int): Boolean = Anime4KEffectPolicy.resolve(
         requestedPreset = preset,
         width = inputWidth,
         height = inputHeight,
-        useHdr = false,
+        useHdr = useHdr,
         hardwareProfile = hardwareProfile,
         displayWidth = displayWidth,
         displayHeight = displayHeight,
     ).isNoOp
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Anime4KGlEffect) return false
+        return preset == other.preset &&
+            hardwareProfile == other.hardwareProfile &&
+            displayWidth == other.displayWidth &&
+            displayHeight == other.displayHeight &&
+            useHdr == other.useHdr &&
+            comparisonSplitFraction == other.comparisonSplitFraction
+    }
+
+    override fun hashCode(): Int {
+        var result = preset.hashCode()
+        result = 31 * result + hardwareProfile.hashCode()
+        result = 31 * result + displayWidth
+        result = 31 * result + displayHeight
+        result = 31 * result + useHdr.hashCode()
+        result = 31 * result + comparisonSplitFraction.hashCode()
+        return result
+    }
 
     private fun currentGlEsMajorVersion(): Int = runCatching {
         val version = GLES20.glGetString(GLES20.GL_VERSION).orEmpty()
@@ -86,6 +118,7 @@ class Anime4KShaderProgram internal constructor(
     private val displayWidth: Int,
     private val displayHeight: Int,
     private val glesMajorVersion: Int,
+    private val comparisonSplitFraction: Float = 0f,
 ) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity = */ 1) {
     private var shaderEsMajorVersion = glesMajorVersion
     private val glProgram: GlProgram = createProgram()
@@ -109,6 +142,7 @@ class Anime4KShaderProgram internal constructor(
                 floatArrayOf(1f / inputWidth.coerceAtLeast(1), 1f / inputHeight.coerceAtLeast(1)),
             )
             glProgram.setFloatUniform(UNIFORM_STRENGTH, resolved.strength)
+            glProgram.setFloatUniform(UNIFORM_SPLIT_X, comparisonSplitFraction.coerceIn(0f, 1f))
             if (shaderEsMajorVersion >= 3) {
                 glProgram.setIntUniform(UNIFORM_MODE, resolved.shaderMode)
                 glProgram.setIntUniform(UNIFORM_IS_HDR, if (useHdr) 1 else 0)
@@ -209,6 +243,7 @@ class Anime4KShaderProgram internal constructor(
         const val UNIFORM_MODE = "uMode"
         const val UNIFORM_STRENGTH = "uStrength"
         const val UNIFORM_IS_HDR = "uIsHdr"
+        const val UNIFORM_SPLIT_X = "uSplitX"
     }
 }
 
@@ -238,6 +273,7 @@ internal const val ANIME4K_FRAGMENT_SHADER_ES_300 = """
     uniform int uMode;
     uniform int uIsHdr;
     uniform float uStrength;
+    uniform float uSplitX;
 
     float luma(vec3 color) {
         return uIsHdr == 1
@@ -253,6 +289,10 @@ internal const val ANIME4K_FRAGMENT_SHADER_ES_300 = """
     void main() {
         vec2 uv = safeUv(vTexSamplingCoord);
         vec4 centerSample = texture(uTexSampler, uv);
+        if (uSplitX > 0.0 && uv.x < uSplitX) {
+            outColor = centerSample;
+            return;
+        }
         vec3 center = centerSample.rgb;
         vec3 north = texture(uTexSampler, safeUv(uv + vec2(0.0, uTexelSize.y))).rgb;
         vec3 south = texture(uTexSampler, safeUv(uv - vec2(0.0, uTexelSize.y))).rgb;
@@ -323,10 +363,15 @@ private const val FRAGMENT_SHADER_ES_100 = """
     uniform sampler2D uTexSampler;
     uniform vec2 uTexelSize;
     uniform float uStrength;
+    uniform float uSplitX;
     void main() {
         vec2 halfTexel = uTexelSize * 0.5;
         vec2 uv = clamp(vTexSamplingCoord, halfTexel, vec2(1.0) - halfTexel);
         vec4 center = texture2D(uTexSampler, uv);
+        if (uSplitX > 0.0 && uv.x < uSplitX) {
+            gl_FragColor = center;
+            return;
+        }
         vec3 north = texture2D(uTexSampler, clamp(uv + vec2(0.0, uTexelSize.y), halfTexel, vec2(1.0) - halfTexel)).rgb;
         vec3 south = texture2D(uTexSampler, clamp(uv - vec2(0.0, uTexelSize.y), halfTexel, vec2(1.0) - halfTexel)).rgb;
         vec3 east = texture2D(uTexSampler, clamp(uv + vec2(uTexelSize.x, 0.0), halfTexel, vec2(1.0) - halfTexel)).rgb;

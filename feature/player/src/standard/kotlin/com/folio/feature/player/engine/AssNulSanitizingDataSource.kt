@@ -6,7 +6,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /** Streaming ASS/SSA sidecar filter that replaces stray NUL bytes in text documents. */
 @androidx.media3.common.util.UnstableApi
@@ -17,6 +16,8 @@ internal class AssNulSanitizingDataSource(
     private var sanitizeAss = false
     private var encodingDetected = false
     private var utf16 = false
+    private val probeBytes = ByteArray(2)
+    private var probeRead = 0
     private var prefix = ByteArray(0)
     private var prefixOffset = 0
 
@@ -29,6 +30,7 @@ internal class AssNulSanitizingDataSource(
         sanitizeAss = isAssUri(dataSpec.uri)
         encodingDetected = false
         utf16 = false
+        probeRead = 0
         prefix = ByteArray(0)
         prefixOffset = 0
         return upstream.open(dataSpec)
@@ -59,25 +61,24 @@ internal class AssNulSanitizingDataSource(
 
     @Throws(IOException::class)
     override fun close() {
+        probeRead = 0
         prefix = ByteArray(0)
         prefixOffset = 0
         upstream.close()
     }
 
     private fun probeEncoding(): Boolean {
-        val firstBytes = ByteArray(2)
-        var read = 0
-        while (read < firstBytes.size) {
-            val count = upstream.read(firstBytes, read, firstBytes.size - read)
+        while (probeRead < probeBytes.size) {
+            val count = upstream.read(probeBytes, probeRead, probeBytes.size - probeRead)
             if (count == C.RESULT_END_OF_INPUT) break
             if (count == 0) return false
-            read += count
+            probeRead += count
         }
         utf16 =
-            read >= 2 &&
-                ((firstBytes[0] == 0xFF.toByte() && firstBytes[1] == 0xFE.toByte()) ||
-                    (firstBytes[0] == 0xFE.toByte() && firstBytes[1] == 0xFF.toByte()))
-        prefix = firstBytes.copyOf(read)
+            probeRead >= 2 &&
+                ((probeBytes[0] == 0xFF.toByte() && probeBytes[1] == 0xFE.toByte()) ||
+                    (probeBytes[0] == 0xFE.toByte() && probeBytes[1] == 0xFF.toByte()))
+        prefix = probeBytes.copyOf(probeRead)
         encodingDetected = true
         return true
     }
@@ -96,11 +97,11 @@ internal class AssNulSanitizingDataSource(
     internal class Factory(
         private val upstreamFactory: DataSource.Factory,
     ) : DataSource.Factory {
-        private val assUris = ConcurrentHashMap.newKeySet<String>()
+        @Volatile
+        private var assUris: Set<String> = emptySet()
 
         fun setAssUris(uris: Collection<String>) {
-            assUris.clear()
-            assUris.addAll(uris)
+            assUris = uris.toSet()
         }
 
         override fun createDataSource(): DataSource = AssNulSanitizingDataSource(upstreamFactory.createDataSource(), assUris)

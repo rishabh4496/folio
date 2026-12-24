@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /** Rolling average of frame durations, independent from Android and Compose state. */
@@ -127,19 +130,33 @@ fun Modifier.folioLiquidGlass(
     val shader = remember(isEInk) {
         if (!isEInk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createGlassShader() else null
     }
-    val shaderEffect = remember(shader) {
-        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    var layerSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = safeGlassDensity * if (lowDensityFallback) FALLBACK_DENSITY_SCALE else 1f
+    val cornerRadiusDp = DEFAULT_CORNER_RADIUS_DP
+    // Recreate RenderEffect when uniforms or size change because Android 13+ snapshots uniforms.
+    val shaderEffect = remember(shader, layerSize.width, layerSize.height, density, cornerRadiusDp, lowDensityFallback) {
+        if (shader != null && !lowDensityFallback && layerSize.width > 0 && layerSize.height > 0 &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            shader.updateGlassUniforms(
+                width = layerSize.width.toFloat(),
+                height = layerSize.height.toFloat(),
+                density = density,
+                timeSeconds = SystemClock.uptimeMillis() / MILLIS_PER_SECOND,
+                cornerRadius = cornerRadiusDp * 2f,
+            )
             createGlassRenderEffect(shader)
         } else {
             null
         }
     }
-    val density = safeGlassDensity * if (lowDensityFallback) FALLBACK_DENSITY_SCALE else 1f
     val legacyBlur = Build.VERSION.SDK_INT in Build.VERSION_CODES.S until Build.VERSION_CODES.TIRAMISU &&
         !lowDensityFallback && safeGlassDensity > 0f
     val baseModifier = when {
-        shaderEffect != null && !lowDensityFallback && safeGlassDensity > 0f -> {
-            graphicsLayer { renderEffect = shaderEffect }
+        shader != null && !lowDensityFallback && safeGlassDensity > 0f -> {
+            this
+                .onSizeChanged { newSize -> if (layerSize != newSize) layerSize = newSize }
+                .graphicsLayer { renderEffect = shaderEffect }
         }
         legacyBlur -> {
             graphicsLayer {
@@ -156,15 +173,6 @@ fun Modifier.folioLiquidGlass(
         } else {
             val path = Path().apply {
                 addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache))
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !lowDensityFallback) {
-                shader?.updateGlassUniforms(
-                    width = size.width,
-                    height = size.height,
-                    density = density,
-                    timeSeconds = SystemClock.uptimeMillis() / MILLIS_PER_SECOND,
-                    cornerRadius = DEFAULT_CORNER_RADIUS_DP.dp.toPx(),
-                )
             }
             val tonalFill = Color(0xFFDAE8F5).copy(alpha = (TONAL_ALPHA * density).coerceIn(0f, TONAL_ALPHA))
             val hairline = Color.White.copy(

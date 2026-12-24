@@ -75,7 +75,7 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
             val animeMetadata = mergeAnimeMetadata(plan.records)
             val parentId = plan.records.firstNotNullOfOrNull { (backupIndex, media) ->
                 val oldId = media.parentId ?: (media.item as? AnimeItem)?.parentId
-                oldId?.let { itemIdMap[MediaAlias(backupIndex, it)] ?: it }
+                oldId?.let { itemIdMap[MediaAlias(backupIndex, it)] }
             }
             val mergedItem = (plan.item as? AnimeItem)?.copy(parentId = parentId) ?: plan.item
             val chapterWireMetadata = linkedMapOf<Long, BackupChapterWireMetadata>()
@@ -122,7 +122,11 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
             savedSearches = backups.flatMap(FolioBackup::savedSearches).distinct(),
             feeds = backups.flatMap(FolioBackup::feeds).distinct(),
             customButtons = backups.flatMap(FolioBackup::customButtons).distinct(),
-            brokenSources = backups.flatMap(FolioBackup::brokenSources),
+            brokenSources = backups.flatMap(FolioBackup::brokenSources).distinctBy { it.contentHashCode() to it.size }
+                .fold(mutableListOf<ByteArray>()) { unique, bytes ->
+                    if (unique.none { existing -> existing.contentEquals(bytes) }) unique.add(bytes)
+                    unique
+                },
             isLegacyAnimeFormat = backups.any(FolioBackup::isLegacyAnimeFormat),
         )
     }
@@ -131,6 +135,12 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
         val items = records.map { it.media.item }
         val primary = items.first()
         val animeMetadata = mergeAnimeMetadata(records)
+        val latestFavorite = items.maxByOrNull(MediaItem::favoriteModifiedAt)
+        val favorite = if (latestFavorite != null && latestFavorite.favoriteModifiedAt > 0L) {
+            latestFavorite.favorite
+        } else {
+            items.any(MediaItem::favorite)
+        }
         val shared = MediaFields(
             id = id,
             sourceId = sourceId,
@@ -142,7 +152,7 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
             genres = items.flatMap(MediaItem::genres).distinct(),
             status = items.firstOrNull { it.status != 0 }?.status ?: primary.status,
             thumbnailUrl = firstText(items.map(MediaItem::thumbnailUrl)),
-            favorite = items.any(MediaItem::favorite),
+            favorite = favorite,
             dateAdded = earliestPositive(items.map(MediaItem::dateAdded)),
             favoriteModifiedAt = items.maxOf(MediaItem::favoriteModifiedAt),
             lastModifiedAt = items.maxOf(MediaItem::lastModifiedAt),
@@ -248,12 +258,15 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
     private fun mergeTracking(records: List<LocatedMedia>, mediaId: Long): List<TrackingRecord> =
         records.flatMap { it.media.tracking }.groupBy { it.syncId to it.libraryId }.values.map { rows ->
             val primary = rows.first()
+            val mostProgressed = rows.maxByOrNull(TrackingRecord::lastProgress) ?: primary
             primary.copy(
                 mediaId = mediaId,
                 trackingUrl = firstText(rows.map(TrackingRecord::trackingUrl)).orEmpty(),
                 title = firstText(rows.map(TrackingRecord::title)).orEmpty(),
-                lastProgress = rows.maxOf(TrackingRecord::lastProgress),
+                lastProgress = mostProgressed.lastProgress,
                 totalUnits = rows.maxOf(TrackingRecord::totalUnits),
+                score = if (mostProgressed.score != 0f) mostProgressed.score else rows.firstOrNull { it.score != 0f }?.score ?: primary.score,
+                status = if (mostProgressed.status != 0) mostProgressed.status else rows.firstOrNull { it.status != 0 }?.status ?: primary.status,
                 startedDate = earliestPositive(rows.map(TrackingRecord::startedDate)),
                 finishedDate = rows.maxOf(TrackingRecord::finishedDate),
             )
@@ -275,9 +288,14 @@ class BackupMerger(private val normalizeSourceId: (Long) -> Long = { it }) {
             }
         }
         return rows.groupBy { Triple(it.mediaType, it.chapterOrEpisodeId, it.mediaId) }.values.map { histories ->
+            val readDurationMs = histories
+                .groupBy(ReadingHistory::lastReadEpochMs)
+                .values
+                .map { sameSession -> sameSession.maxOf(ReadingHistory::readDurationMs) }
+                .fold(0L) { sum, duration -> saturatedAdd(sum, duration) }
             histories.first().copy(
                 lastReadEpochMs = histories.maxOf(ReadingHistory::lastReadEpochMs),
-                readDurationMs = histories.fold(0L) { sum, history -> saturatedAdd(sum, history.readDurationMs) },
+                readDurationMs = readDurationMs,
             )
         }
     }

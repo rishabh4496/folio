@@ -30,8 +30,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,7 +82,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.folio.core.designsystem.glass.folioLiquidGlass
-import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
+import com.folio.core.designsystem.theme.LocalAverageFrameTimeMillis
 import com.folio.core.designsystem.theme.LocalEInkMode
 import com.folio.core.designsystem.theme.LocalGlassDensity
 import com.folio.core.designsystem.theme.LocalMotionEnabled
@@ -125,6 +127,8 @@ data class PlayerUiState(
     val subtitleTracks: List<PlayerTrackOption> = emptyList(),
     val selectedSubtitleTrackId: String? = null,
     val sleepTimerRemainingMillis: Long? = null,
+    val introEndMillis: Long? = null,
+    val creditsStartMillis: Long? = null,
     val anime4kPreset: Anime4KPreset = Anime4KPreset.OFF,
     val enhancementStatus: String = "Enhancement off",
     val comparisonSplitFraction: Float = 0.5f,
@@ -137,6 +141,8 @@ data class PlayerCallbacks(
     val onSeekBy: (Long) -> Unit = {},
     val onPrevious: () -> Unit = {},
     val onNext: () -> Unit = {},
+    val onSkipIntro: () -> Unit = {},
+    val onSkipCredits: () -> Unit = {},
     val onPlaybackSpeedSelected: (Float) -> Unit = {},
     val onAudioTrackSelected: (String) -> Unit = {},
     val onSubtitleTrackSelected: (String?) -> Unit = {},
@@ -168,11 +174,7 @@ fun PlayerScreen(
     val glassDensity = LocalGlassDensity.current
     val currentCallbacks by rememberUpdatedState(callbacks)
     val onSleepTimerFadeMultiplier by rememberUpdatedState(callbacks.onSleepTimerFadeMultiplier)
-    val averageFrameTimeMillis = if (glassDensity > 0f && !isEInk) {
-        rememberFolioAverageFrameTimeMillis()
-    } else {
-        0f
-    }
+    val averageFrameTimeMillis = LocalAverageFrameTimeMillis.current
     val fadeMultiplier = state.sleepTimerRemainingMillis
         ?.let(PlayerSleepTimer::fadeMultiplier)
         ?: 1f
@@ -180,8 +182,11 @@ fun PlayerScreen(
     var controlsLocked by rememberSaveable { mutableStateOf(false) }
     var unlockPromptVisible by rememberSaveable { mutableStateOf(false) }
     var visualTuningVisible by rememberSaveable { mutableStateOf(false) }
+    var interactionActive by remember { mutableStateOf(false) }
     val keyboardFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(keyboardFocusRequester) { keyboardFocusRequester.requestFocus() }
+    LaunchedEffect(keyboardFocusRequester, visualTuningVisible, controlsLocked) {
+        if (!visualTuningVisible) keyboardFocusRequester.requestFocus()
+    }
     val keyboardModifier = Modifier
         .focusRequester(keyboardFocusRequester)
         .onKeyEvent { event ->
@@ -218,8 +223,10 @@ fun PlayerScreen(
     LaunchedEffect(fadeMultiplier) {
         onSleepTimerFadeMultiplier(fadeMultiplier)
     }
-    LaunchedEffect(state.isPlaying, controlsVisible, posture) {
-        if (state.isPlaying && controlsVisible && posture != PlayerPosture.TABLETOP) {
+    LaunchedEffect(state.isPlaying, controlsVisible, posture, interactionActive, visualTuningVisible) {
+        if (state.isPlaying && controlsVisible && posture != PlayerPosture.TABLETOP &&
+            !interactionActive && !visualTuningVisible
+        ) {
             delay(CONTROLS_HIDE_DELAY_MILLIS)
             controlsVisible = false
         }
@@ -339,6 +346,7 @@ fun PlayerScreen(
                     averageFrameTimeMillis = averageFrameTimeMillis,
                     onLock = { controlsLocked = true },
                     onOpenVisualTuning = { visualTuningVisible = true },
+                    onInteractionActiveChanged = { interactionActive = it },
                     modifier = Modifier
                         .weight(0.42f)
                         .fillMaxWidth()
@@ -386,6 +394,7 @@ fun PlayerScreen(
                             controlsVisible = false
                         },
                         onOpenVisualTuning = { visualTuningVisible = true },
+                        onInteractionActiveChanged = { interactionActive = it },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -527,8 +536,22 @@ private fun PlayerControlDeck(
     averageFrameTimeMillis: Float,
     onLock: () -> Unit,
     onOpenVisualTuning: () -> Unit,
+    onInteractionActiveChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val activeMenus = remember { mutableStateOf(0) }
+    var scrubbing by remember { mutableStateOf(false) }
+    LaunchedEffect(activeMenus.value, scrubbing) {
+        onInteractionActiveChanged(activeMenus.value > 0 || scrubbing)
+    }
+    val onMenuExpandedChanged: (Boolean) -> Unit = { expanded ->
+        activeMenus.value = (activeMenus.value + if (expanded) 1 else -1).coerceAtLeast(0)
+    }
+    val showSkipIntro = state.introEndMillis != null && state.positionMillis < state.introEndMillis
+    val showSkipCredits = !showSkipIntro &&
+        state.creditsStartMillis != null &&
+        state.durationMillis > state.creditsStartMillis &&
+        state.positionMillis >= state.creditsStartMillis
     PlayerGlassPanel(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
@@ -540,7 +563,19 @@ private fun PlayerControlDeck(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PlayerSeekBar(state, callbacks)
+            if (showSkipIntro || showSkipCredits) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(
+                        onClick = {
+                            if (showSkipIntro) callbacks.onSkipIntro() else callbacks.onSkipCredits()
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp).playerFocusRing(),
+                    ) {
+                        Text(if (showSkipIntro) "Skip intro" else "Skip credits")
+                    }
+                }
+            }
+            PlayerSeekBar(state, callbacks, onScrubbingChanged = { scrubbing = it })
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -573,6 +608,7 @@ private fun PlayerControlDeck(
                     options = state.audioTracks,
                     selectedId = state.selectedAudioTrackId,
                     onSelected = { id -> id?.let(callbacks.onAudioTrackSelected) },
+                    onExpandedChanged = onMenuExpandedChanged,
                 )
                 TrackSelector(
                     label = "Subtitles",
@@ -580,9 +616,10 @@ private fun PlayerControlDeck(
                     selectedId = state.selectedSubtitleTrackId,
                     allowOff = true,
                     onSelected = callbacks.onSubtitleTrackSelected,
+                    onExpandedChanged = onMenuExpandedChanged,
                 )
-                PlaybackSpeedSelector(state.playbackSpeed, callbacks.onPlaybackSpeedSelected)
-                SleepTimerSelector(state.sleepTimerRemainingMillis, callbacks.onSleepTimerSelected)
+                PlaybackSpeedSelector(state.playbackSpeed, callbacks.onPlaybackSpeedSelected, onMenuExpandedChanged)
+                SleepTimerSelector(state.sleepTimerRemainingMillis, callbacks.onSleepTimerSelected, onMenuExpandedChanged)
             }
         }
     }
@@ -649,6 +686,7 @@ private fun VisualTuningSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
@@ -693,18 +731,25 @@ private fun VisualTuningSheet(
 }
 
 @Composable
-private fun PlayerSeekBar(state: PlayerUiState, callbacks: PlayerCallbacks) {
+private fun PlayerSeekBar(
+    state: PlayerUiState,
+    callbacks: PlayerCallbacks,
+    onScrubbingChanged: (Boolean) -> Unit = {},
+) {
     val duration = state.durationMillis.coerceAtLeast(0L)
     var isScrubbing by remember { mutableStateOf(false) }
-    var previewPosition by remember(state.positionMillis) { mutableLongStateOf(state.positionMillis) }
+    var previewPosition by remember { mutableLongStateOf(state.positionMillis) }
+    // Keep the user's dragged position stable across 250 ms playback ticks.
     val shownPosition = if (isScrubbing) previewPosition else state.positionMillis.coerceIn(0L, duration)
     if (duration > 0L) {
         val sliderState = rememberSliderState(
             value = shownPosition.toFloat().coerceIn(0f, duration.toFloat()),
             trackRange = 0f..duration.toFloat(),
         )
-        LaunchedEffect(shownPosition, duration) {
-            sliderState.value = shownPosition.toFloat().coerceIn(0f, duration.toFloat())
+        LaunchedEffect(shownPosition, duration, isScrubbing) {
+            if (!isScrubbing) {
+                sliderState.value = shownPosition.toFloat().coerceIn(0f, duration.toFloat())
+            }
         }
         Slider(
             state = sliderState,
@@ -714,12 +759,16 @@ private fun PlayerSeekBar(state: PlayerUiState, callbacks: PlayerCallbacks) {
             },
             onValueChange = { value ->
                 sliderState.value = value
-                isScrubbing = true
+                if (!isScrubbing) {
+                    isScrubbing = true
+                    onScrubbingChanged(true)
+                }
                 previewPosition = value.roundToLong()
             },
             onValueChangeFinished = {
                 callbacks.onSeekTo(previewPosition.coerceIn(0L, duration))
                 isScrubbing = false
+                onScrubbingChanged(false)
             },
             enabled = !state.isLive,
         )
@@ -746,8 +795,10 @@ private fun TrackSelector(
     selectedId: String?,
     allowOff: Boolean = false,
     onSelected: (String?) -> Unit,
+    onExpandedChanged: (Boolean) -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { onExpandedChanged(expanded) }
     Box {
         TextButton(
             onClick = { expanded = true },
@@ -782,8 +833,13 @@ private fun TrackSelector(
 }
 
 @Composable
-private fun PlaybackSpeedSelector(speed: Float, onSelected: (Float) -> Unit) {
+private fun PlaybackSpeedSelector(
+    speed: Float,
+    onSelected: (Float) -> Unit,
+    onExpandedChanged: (Boolean) -> Unit = {},
+) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { onExpandedChanged(expanded) }
     Box {
         TextButton(
             onClick = { expanded = true },
@@ -805,8 +861,13 @@ private fun PlaybackSpeedSelector(speed: Float, onSelected: (Float) -> Unit) {
 }
 
 @Composable
-private fun SleepTimerSelector(remainingMillis: Long?, onSelected: (Long?) -> Unit) {
+private fun SleepTimerSelector(
+    remainingMillis: Long?,
+    onSelected: (Long?) -> Unit,
+    onExpandedChanged: (Boolean) -> Unit = {},
+) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) { onExpandedChanged(expanded) }
     Box {
         TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp).playerFocusRing()) {
             Text(remainingMillis?.let { "Sleep ${formatPlayerTime(it)}" } ?: "Sleep timer")

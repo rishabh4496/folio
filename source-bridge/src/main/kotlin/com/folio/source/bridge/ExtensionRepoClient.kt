@@ -40,14 +40,31 @@ data class ExtensionCatalog(val repository: ExtensionRepo, val signingKeyFingerp
 @Singleton
 class ExtensionRepoClient @Inject constructor(private val client: OkHttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val strictHttpsClient = client.newBuilder().followSslRedirects(false).build()
 
     suspend fun fetch(repository: ExtensionRepo): ExtensionCatalog {
+        val repositoryUrl = repository.url.toHttpUrl()
+        require(repositoryUrl.isHttps) { "Extension repository must use HTTPS" }
         val metadataUrl = repository.url.substringBeforeLast('/') + "/repo.json"
-        val metadata = runCatching { parseRepoJson(fetchBytes(metadataUrl).decodeToString()) }.getOrNull()
+        val metadata = try {
+            parseRepoJson(fetchBytes(metadataUrl).decodeToString())
+        } catch (_: IOException) {
+            null
+        }
         val remoteFingerprint = metadata?.signingKeyFingerprint
         verifyFingerprint(repository.signingKeyFingerprint, remoteFingerprint)
-        val indexUrl = metadata?.indexV2?.takeIf(String::isNotBlank)?.let { resolveUrl(metadataUrl, it) } ?: repository.url
-        val bytes = fetchBytes(indexUrl)
+        val v2Url = metadata?.indexV2?.takeIf(String::isNotBlank)?.let { resolveUrl(metadataUrl, it) }
+        val (indexUrl, bytes) = if (v2Url != null && v2Url != repository.url) {
+            try {
+                v2Url to fetchBytes(v2Url)
+            } catch (_: IOException) {
+                // Fall back to the configured index URL when a repo's index_v2 mirror is stale (e.g., 404).
+                repository.url to fetchBytes(repository.url)
+            }
+        } else {
+            val target = v2Url ?: repository.url
+            target to fetchBytes(target)
+        }
         val trustedFingerprint = remoteFingerprint ?: repository.signingKeyFingerprint
         val extensions = if (indexUrl.endsWith(".pb", true)) {
             parseProtobuf(bytes, indexUrl, repository.url, trustedFingerprint)
@@ -131,7 +148,7 @@ class ExtensionRepoClient @Inject constructor(private val client: OkHttpClient) 
     }
 
     private suspend fun fetchBytes(url: String): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        strictHttpsClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Extension store returned HTTP ${response.code}")
             requireNotNull(response.body) { "Extension store returned an empty response" }.bytes()
         }

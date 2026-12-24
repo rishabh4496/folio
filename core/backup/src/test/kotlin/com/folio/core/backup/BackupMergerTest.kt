@@ -7,8 +7,10 @@ import com.folio.core.domain.model.EpisodeItem
 import com.folio.core.domain.model.MangaItem
 import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.model.ReadingHistory
+import com.folio.core.domain.model.TrackingRecord
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -242,5 +244,39 @@ class BackupMergerTest {
         assertEquals(listOf(1L), result.animeCategories.map(Category::id))
         assertEquals(setOf(0L), result.media[0].categoryIds)
         assertEquals(setOf(1L), result.media[1].categoryIds)
+    }
+
+    @Test
+    fun repeatedMergeIsIdempotentForReadDurationBrokenSourcesAndRespectsLatestFavoriteAndTracking() {
+        val original = FolioBackup(
+            media = listOf(
+                BackupMedia(
+                    item = MangaItem(1, 2, "manga/one", "Title", favorite = true, favoriteModifiedAt = 100L),
+                    history = listOf(ReadingHistory(1, 10, lastReadEpochMs = 500L, readDurationMs = 1_200L, mediaType = MediaType.MANGA)),
+                    tracking = listOf(TrackingRecord(1, 100, 1, "https://track", "Title", lastProgress = 2f, totalUnits = 10, score = 7f, status = 1, startedDate = 0L, finishedDate = 0L)),
+                ),
+            ),
+            brokenSources = listOf(byteArrayOf(1, 2, 3)),
+        )
+        val updated = FolioBackup(
+            media = listOf(
+                BackupMedia(
+                    item = MangaItem(1, 2, "manga/one", "Title", favorite = false, favoriteModifiedAt = 200L),
+                    history = listOf(ReadingHistory(1, 10, lastReadEpochMs = 600L, readDurationMs = 1_500L, mediaType = MediaType.MANGA)),
+                    tracking = listOf(TrackingRecord(1, 100, 1, "https://track", "Title", lastProgress = 5f, totalUnits = 10, score = 9f, status = 2, startedDate = 0L, finishedDate = 0L)),
+                ),
+            ),
+            brokenSources = listOf(byteArrayOf(1, 2, 3), byteArrayOf(4, 5)),
+        )
+
+        val once = BackupMerger().merge(original, updated)
+        val twice = BackupMerger().merge(once, updated)
+
+        assertFalse(once.media.single().item.favorite)
+        assertEquals(2_700L, once.media.single().history.single().readDurationMs)
+        assertEquals(2_700L, twice.media.single().history.single().readDurationMs)
+        assertEquals(9f, twice.media.single().tracking.single().score, 0f)
+        assertEquals(2, twice.media.single().tracking.single().status)
+        assertEquals(2, twice.brokenSources.size)
     }
 }

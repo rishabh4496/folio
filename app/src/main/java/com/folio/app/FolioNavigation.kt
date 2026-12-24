@@ -61,9 +61,14 @@ import com.folio.app.posture.rememberDevicePostureState
 import com.folio.app.widget.FolioWidgetResume
 import com.folio.app.widget.FolioWidgetResumeStore
 import com.folio.core.designsystem.glass.folioLiquidGlass
-import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
+import com.folio.core.designsystem.theme.LocalAverageFrameTimeMillis
 import com.folio.core.designsystem.theme.LocalEInkMode
 import com.folio.core.designsystem.theme.LocalGlassDensity
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import com.folio.core.domain.model.MediaType
 import com.folio.core.domain.model.SourceContentRating
 import com.folio.core.domain.model.UnifiedAnimeSource
@@ -138,11 +143,15 @@ fun FolioNavigation(
     onImportParserPlugin: (android.net.Uri) -> Unit,
     onCheckParserUpdates: () -> Unit = {},
     initialMediaId: Long? = null,
+    onWidgetMediaConsumed: () -> Unit = {},
 ) {
     val initialFamilyMode: Boolean = FolioSettingsPreferences.familyMode(activity)
     var familyMode by remember(activity) { mutableStateOf<Boolean>(initialFamilyMode) }
     val initialContentFilter: ContentFilter = FolioSettingsPreferences.contentFilter(activity)
     var contentFilter by remember(activity) { mutableStateOf(initialContentFilter) }
+    var preferredLanguageCodes by remember(activity) {
+        mutableStateOf(FolioSettingsPreferences.languages(activity))
+    }
     val allowAdult = !familyMode && contentFilter == ContentFilter.ADULT
     val mangaSourcesFlow = remember(sourceManager, allowAdult) {
         sourceManager.observeMangaSources(includeAdult = allowAdult)
@@ -158,6 +167,7 @@ fun FolioNavigation(
         (visibleMangaSources.map { it.descriptor } + visibleAnimeSources.map { it.descriptor }).distinctBy { it.id }
     }
     var searchResults by remember { mutableStateOf(emptyList<GlobalSearchHit>()) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     val extensionRefresh by extensionRepoRefreshState.collectAsStateWithLifecycle()
     val extensionCandidates = remember(extensionRefresh.catalogs) {
         extensionRefresh.catalogs.values.flatMap { it.extensions }
@@ -169,9 +179,17 @@ fun FolioNavigation(
     val repositoriesByUrl = remember(extensionRefresh.catalogs) {
         extensionRefresh.catalogs.values.associate { it.repository.url to it.repository }
     }
-    val extensionListings = remember(extensionCandidates, extensionRefresh.catalogs, activity.extensionActionStates, contentFilter, familyMode) {
+    var installedExtensionVersions by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
+    LaunchedEffect(extensionCandidates, activity.extensionActionStates) {
+        installedExtensionVersions = withContext(Dispatchers.IO) {
+            extensionCandidates.associate { candidate ->
+                candidate.packageName to activity.installedExtensionVersionCode(candidate.packageName)
+            }
+        }
+    }
+    val extensionListings = remember(extensionCandidates, installedExtensionVersions, repositoriesByUrl, activity.extensionActionStates, contentFilter, familyMode) {
         extensionCandidates.map { candidate ->
-            val installedVersion = activity.installedExtensionVersionCode(candidate.packageName)
+            val installedVersion = installedExtensionVersions[candidate.packageName]
             BrowseExtensionListing(
                 packageName = candidate.packageName,
                 name = candidate.name,
@@ -192,10 +210,49 @@ fun FolioNavigation(
             )
         }.filter { contentFilter.allows(it.contentRating, familyMode) }
     }
-    val visibleSearchResults = searchResults.filter { contentFilter.allows(it.source.contentRating, familyMode) }
+    val visibleSearchResults = searchResults.filter { hit ->
+        val itemRating = hit.item.contentRating?.let { raw ->
+            runCatching { SourceContentRating.valueOf(raw) }.getOrNull()
+        }
+        contentFilter.allows(hit.source.contentRating, familyMode) &&
+            (itemRating == null || contentFilter.allows(itemRating, familyMode))
+    }
     val coroutineScope = rememberCoroutineScope()
     val posture by rememberDevicePostureState(activity).collectAsStateWithLifecycle()
+    val openExternalUrl: (String) -> Unit = { rawUrl ->
+        val uri = runCatching { Uri.parse(rawUrl) }.getOrNull()
+        val scheme = uri?.scheme?.lowercase()
+        if (uri != null && (scheme == "https" || scheme == "http")) {
+            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        }
+    }
+    val shareSeries: (String, String) -> Unit = { title, rawUrl ->
+        val shareText = if (rawUrl.isNotBlank()) "$title\n$rawUrl" else title
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching { activity.startActivity(Intent.createChooser(intent, "Share $title")) }
+    }
     val backStack = rememberNavBackStack(FolioDestination.Library)
+    var widgetMediaSelection by remember { mutableStateOf<Long?>(null) }
+    val navigateToTab: (FolioDestination) -> Unit = { destination ->
+        if (backStack.lastOrNull() != destination) {
+            backStack.removeAll { it == destination }
+            if (destination == FolioDestination.Library) {
+                backStack.clear()
+            }
+            backStack.add(destination)
+        }
+    }
+    LaunchedEffect(initialMediaId) {
+        if (initialMediaId != null) {
+            widgetMediaSelection = initialMediaId
+            navigateToTab(FolioDestination.Library)
+            onWidgetMediaConsumed()
+        }
+    }
     val windowAdaptiveInfo = currentWindowAdaptiveInfo(supportLargeAndXLargeWidth = true)
     val windowSizeClass = windowAdaptiveInfo.windowSizeClass
     val isCompact = !windowSizeClass.isAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND, 0)
@@ -216,9 +273,7 @@ fun FolioNavigation(
                             icon = { Icon(item.icon, contentDescription = item.label) },
                             label = { Text(item.label) },
                             selected = backStack.lastOrNull() == item.destination,
-                            onClick = {
-                                if (backStack.lastOrNull() != item.destination) backStack.add(item.destination)
-                            },
+                            onClick = { navigateToTab(item.destination) },
                         )
                     }
                 }
@@ -242,7 +297,7 @@ fun FolioNavigation(
                             AdaptiveListDetailDestination(
                                 title = "Library",
                                 rows = emptyList(),
-                                initialSelection = initialMediaId?.toString(),
+                                initialSelection = widgetMediaSelection?.toString(),
                                 listContent = { onSelect ->
                                     LibraryScreen(
                                         onOpen = { media -> onSelect(media.id.toString()) },
@@ -257,7 +312,13 @@ fun FolioNavigation(
                                 },
                                 detailContent = { selection, onBack ->
                                     selection.toLongOrNull()?.let { mediaId ->
-                                        SeriesDetailScreen(mediaId = mediaId, onBack = onBack, onDownload = activity::downloadMedia)
+                                        SeriesDetailScreen(
+                                            mediaId = mediaId,
+                                            onBack = onBack,
+                                            onDownload = activity::downloadMedia,
+                                            onOpenWebView = { media -> openExternalUrl(media.url) },
+                                            onShare = { media -> shareSeries(media.title, media.url) },
+                                        )
                                     }
                                 },
                             )
@@ -288,7 +349,13 @@ fun FolioNavigation(
                                 },
                                 detailContent = { selection, onBack ->
                                     selection.toLongOrNull()?.let { mediaId ->
-                                        SeriesDetailScreen(mediaId = mediaId, onBack = onBack, onDownload = activity::downloadMedia)
+                                        SeriesDetailScreen(
+                                            mediaId = mediaId,
+                                            onBack = onBack,
+                                            onDownload = activity::downloadMedia,
+                                            onOpenWebView = { media -> openExternalUrl(media.url) },
+                                            onShare = { media -> shareSeries(media.title, media.url) },
+                                        )
                                     }
                                 },
                             )
@@ -296,6 +363,7 @@ fun FolioNavigation(
                         entry<FolioDestination.Discover> {
                             BrowseScreen(
                                 descriptors = sourceDescriptors,
+                                preferredLanguageCodes = preferredLanguageCodes,
                                 extensionRepoRepository = extensionRepoRepository,
                                 extensionListings = extensionListings,
                                 extensionLoading = extensionRefresh.isRefreshing,
@@ -320,14 +388,19 @@ fun FolioNavigation(
                                     }
                                 },
                                 onSearch = { query, languages, ratings ->
-                                    coroutineScope.launch {
+                                    searchJob?.cancel()
+                                    searchJob = coroutineScope.launch {
                                         searchResults = GlobalSourceSearch(visibleMangaSources, visibleAnimeSources).search(
                                             query,
                                             GlobalSearchFilters(languages = languages, ratings = ratings),
                                         )
                                     }
                                 },
-                                onClearSearchResults = { searchResults = emptyList() },
+                                onSearchResultClick = { hit -> openExternalUrl(hit.item.url) },
+                                onClearSearchResults = {
+                                    searchJob?.cancel()
+                                    searchResults = emptyList()
+                                },
                             )
                         }
                         entry<FolioDestination.Settings> {
@@ -336,8 +409,12 @@ fun FolioNavigation(
                                 onCheckParserUpdates = onCheckParserUpdates,
                                 onImportParserPlugin = onImportParserPlugin,
                                 onThemeChanged = activity::updateTheme,
+                                onColorModeChanged = activity::updateColorMode,
+                                onGlassDensityChanged = activity::updateGlassDensity,
+                                onLanguagesChanged = { preferredLanguageCodes = it },
                                 onFamilyModeChanged = { familyMode = it },
                                 onContentFilterChanged = { contentFilter = it },
+                                onScreenCaptureProtectionChanged = activity::applySecureScreenFlag,
                             )
                         }
                     },
@@ -345,9 +422,7 @@ fun FolioNavigation(
                 if (isCompact) {
                     FloatingGlassNavigationBar(
                         selectedDestination = backStack.lastOrNull(),
-                        onSelectDestination = { destination ->
-                            if (backStack.lastOrNull() != destination) backStack.add(destination)
-                        },
+                        onSelectDestination = navigateToTab,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -364,11 +439,7 @@ private fun FloatingGlassNavigationBar(
 ) {
     val glassDensity = LocalGlassDensity.current
     val isEInk = LocalEInkMode.current
-    val averageFrameTimeMillis = if (glassDensity > 0f && !isEInk) {
-        rememberFolioAverageFrameTimeMillis()
-    } else {
-        0f
-    }
+    val averageFrameTimeMillis = LocalAverageFrameTimeMillis.current
     val glassModifier = if (glassDensity > 0f && !isEInk) {
         Modifier.folioLiquidGlass(glassDensity, isEInk, averageFrameTimeMillis, RoundedCornerShape(30.dp))
     } else {
@@ -376,9 +447,9 @@ private fun FloatingGlassNavigationBar(
     }
     Surface(
         modifier = modifier
-            .then(glassModifier)
             .fillMaxWidth(0.96f)
-            .padding(bottom = 10.dp),
+            .padding(bottom = 10.dp)
+            .then(glassModifier),
         shape = RoundedCornerShape(30.dp),
         color = MaterialTheme.colorScheme.surface.copy(
             alpha = if (isEInk) 1f else (1f - glassDensity * 0.65f).coerceIn(0.5f, 1f),

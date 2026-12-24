@@ -92,7 +92,7 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
             }
             backup.media.forEach { entry ->
                 val anime = entry.item as? AnimeItem
-                val item = anime?.copy(
+                val rawItem = anime?.copy(
                     backgroundUrl = entry.backgroundUrl ?: anime.backgroundUrl,
                     seasonFlags = entry.seasonFlags,
                     seasonNumber = entry.seasonNumber,
@@ -100,9 +100,51 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
                     fetchType = entry.fetchType,
                     parentId = entry.parentId ?: anime.parentId,
                 ) ?: entry.item
+                // Reuse existing ID on secondary unique-index match (mediaType, sourceId, url) to prevent abort.
+                val existingMedia = database.mediaDao().getByIdentity(rawItem.mediaType, rawItem.sourceId, rawItem.url)
+                val targetMediaId = existingMedia?.id ?: rawItem.id
+                val item = when (rawItem) {
+                    is MangaItem -> rawItem.copy(id = targetMediaId)
+                    is AnimeItem -> rawItem.copy(id = targetMediaId)
+                }
                 database.mediaDao().upsert(item.toEntity())
-                entry.chapters.forEach { database.chapterDao().upsert(it.toEntity()) }
-                entry.episodes.forEach { database.episodeDao().upsert(it.toEntity()) }
+                val chapterIdMap = mutableMapOf<Long, Long>()
+                entry.chapters.forEach { incoming ->
+                    val existing = database.chapterDao().get(incoming.id)
+                    val merged = if (existing != null && existing.mediaId == targetMediaId) {
+                        incoming.copy(
+                            mediaId = targetMediaId,
+                            read = existing.read || incoming.read,
+                            bookmark = existing.bookmark || incoming.bookmark,
+                            lastPageRead = maxOf(existing.lastPageRead, incoming.lastPageRead),
+                            lastModifiedAt = maxOf(existing.lastModifiedAt, incoming.lastModifiedAt),
+                        )
+                    } else {
+                        incoming.copy(mediaId = targetMediaId)
+                    }
+                    chapterIdMap[incoming.id] = merged.id
+                    database.chapterDao().upsert(merged.toEntity())
+                }
+                val episodeIdMap = mutableMapOf<Long, Long>()
+                entry.episodes.forEach { incoming ->
+                    val existing = database.episodeDao().get(incoming.id)
+                    val merged = if (existing != null && existing.mediaId == targetMediaId) {
+                        incoming.copy(
+                            mediaId = targetMediaId,
+                            read = existing.read || incoming.read,
+                            seen = existing.seen || incoming.seen,
+                            bookmark = existing.bookmark || incoming.bookmark,
+                            lastPageRead = maxOf(existing.lastPageRead, incoming.lastPageRead),
+                            lastSecondSeen = maxOf(existing.lastSecondSeen, incoming.lastSecondSeen),
+                            totalSeconds = maxOf(existing.totalSeconds, incoming.totalSeconds),
+                            lastModifiedAt = maxOf(existing.lastModifiedAt, incoming.lastModifiedAt),
+                        )
+                    } else {
+                        incoming.copy(mediaId = targetMediaId)
+                    }
+                    episodeIdMap[incoming.id] = merged.id
+                    database.episodeDao().upsert(merged.toEntity())
+                }
                 entry.categoryIds.forEach { sourceCategoryId ->
                     val roomCategoryId = categoryPlan.idByTypeAndSourceId[item.mediaType to sourceCategoryId]
                         ?: sourceCategoryId
@@ -110,8 +152,16 @@ class RoomBackupStore @Inject constructor(private val database: FolioDatabase) {
                         MediaCategoryCrossRefEntity(item.id, item.mediaType, roomCategoryId),
                     )
                 }
-                entry.tracking.forEach { database.trackingDao().save(it.toEntity()) }
-                database.historyDao().recordAll(entry.history.map(ReadingHistory::toEntity))
+                entry.tracking.forEach { database.trackingDao().save(it.copy(mediaId = targetMediaId).toEntity()) }
+                val remappedHistory = entry.history.map { record ->
+                    val mappedUnitId = if (record.mediaType == MediaType.MANGA) {
+                        chapterIdMap[record.chapterOrEpisodeId] ?: record.chapterOrEpisodeId
+                    } else {
+                        episodeIdMap[record.chapterOrEpisodeId] ?: record.chapterOrEpisodeId
+                    }
+                    record.copy(mediaId = targetMediaId, chapterOrEpisodeId = mappedUnitId).toEntity()
+                }
+                database.historyDao().recordAll(remappedHistory)
                 completed++
                 if (completed % 100 == 0) emit(RestoreProgress(completed, total, "Restoring library"))
             }

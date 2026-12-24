@@ -1,6 +1,8 @@
 package com.folio.feature.browse.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import com.folio.core.domain.model.UnifiedSourceDescriptor
 import com.folio.core.domain.repository.ExtensionRepoRepository
 import com.folio.feature.browse.search.GlobalSearchHit
 import java.net.URI
+import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 
@@ -67,6 +70,7 @@ private enum class BrowseTab(val label: String) {
 @Composable
 fun BrowseScreen(
     descriptors: List<UnifiedSourceDescriptor> = emptyList(),
+    preferredLanguageCodes: Set<String> = emptySet(),
     extensionRepoRepository: ExtensionRepoRepository? = null,
     extensionListings: List<BrowseExtensionListing> = emptyList(),
     extensionLoading: Boolean = false,
@@ -78,14 +82,20 @@ fun BrowseScreen(
     onUpdateExtension: ((BrowseExtensionListing) -> Unit)? = null,
     onUninstallExtension: ((BrowseExtensionListing) -> Unit)? = null,
     onSearch: (String, Set<String>, Set<SourceContentRating>) -> Unit = { _, _, _ -> },
+    onSearchResultClick: ((GlobalSearchHit) -> Unit)? = null,
     onClearSearchResults: () -> Unit = {},
     onMigrate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(BrowseTab.BuiltIn) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var searchLanguageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val preferredLanguageKey = preferredLanguageCodes.sorted()
+    var searchLanguageNames by rememberSaveable(preferredLanguageKey) { mutableStateOf(emptyList<String>()) }
+    var searchLanguageDefaultsInitialized by rememberSaveable(preferredLanguageKey) { mutableStateOf(false) }
     var searchRatingNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var builtInQuery by rememberSaveable { mutableStateOf("") }
+    var builtInLanguageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var builtInEnabledOnly by rememberSaveable { mutableStateOf(false) }
     var extensionQuery by rememberSaveable { mutableStateOf("") }
     var extensionLanguageNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var extensionRatingNames by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -96,6 +106,12 @@ fun BrowseScreen(
     val scope = rememberCoroutineScope()
     LaunchedEffect(extensionRepoRepository) {
         extensionRepoRepository?.observeRepositories()?.collect { repositories = it }
+    }
+    LaunchedEffect(descriptors, preferredLanguageKey) {
+        if (!searchLanguageDefaultsInitialized && descriptors.isNotEmpty()) {
+            searchLanguageNames = preferredSearchLanguageNames(preferredLanguageCodes, descriptors)
+            searchLanguageDefaultsInitialized = true
+        }
     }
     LaunchedEffect(Unit) {
         rootFocusRequester.requestFocus()
@@ -145,7 +161,16 @@ fun BrowseScreen(
             }
         }
         when (selectedTab) {
-            BrowseTab.BuiltIn -> BuiltInSourcesTab(descriptors, onSourceEnabled)
+            BrowseTab.BuiltIn -> BuiltInSourcesTab(
+                descriptors = descriptors,
+                query = builtInQuery,
+                onQueryChange = { builtInQuery = it },
+                selectedLanguages = builtInLanguageNames,
+                onLanguagesChange = { builtInLanguageNames = it },
+                enabledOnly = builtInEnabledOnly,
+                onEnabledOnlyChange = { builtInEnabledOnly = it },
+                onSourceEnabled = onSourceEnabled,
+            )
             BrowseTab.Extensions -> ExtensionStoresTab(
                 repositories = repositories,
                 repositoryAvailable = extensionRepoRepository != null,
@@ -177,6 +202,7 @@ fun BrowseScreen(
                 onRatingNamesChange = { searchRatingNames = it },
                 focusRequester = searchFocusRequester,
                 onSearch = onSearch,
+                onResultClick = onSearchResultClick,
             )
             BrowseTab.Migrate -> MigrationTab(onMigrate)
         }
@@ -186,21 +212,75 @@ fun BrowseScreen(
 @Composable
 private fun BuiltInSourcesTab(
     descriptors: List<UnifiedSourceDescriptor>,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selectedLanguages: List<String>,
+    onLanguagesChange: (List<String>) -> Unit,
+    enabledOnly: Boolean,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     onSourceEnabled: (Long, Boolean) -> Unit,
 ) {
-    val builtInSources = descriptors.filter { it.kind == SourceKind.BUILT_IN_MANGA || it.kind == SourceKind.BUILT_IN_ANIME }
-    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text(
-                "Kotatsu and Kototoro parsers are supplied by the app. Pin a source by enabling it here.",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(bottom = 4.dp),
-            )
+    val builtInSources = remember(descriptors) {
+        descriptors.filter { it.kind == SourceKind.BUILT_IN_MANGA || it.kind == SourceKind.BUILT_IN_ANIME }
+    }
+    val languages = remember(builtInSources) {
+        builtInSources.map(UnifiedSourceDescriptor::language).filter(String::isNotBlank).distinct().sorted()
+    }
+    val filteredSources = remember(builtInSources, query, selectedLanguages, enabledOnly) {
+        filterBuiltInSources(builtInSources, query, selectedLanguages.toSet(), enabledOnly)
+    }
+    LazyColumn(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "builtin-header", contentType = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search built-in extensions") },
+                    singleLine = true,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        { TextButton(onClick = { onQueryChange("") }) { Text("Clear") } }
+                    } else {
+                        null
+                    },
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = enabledOnly,
+                        onClick = { onEnabledOnlyChange(!enabledOnly) },
+                        label = { Text("Enabled") },
+                    )
+                    languages.forEach { language ->
+                        FilterChip(
+                            selected = language in selectedLanguages,
+                            onClick = { onLanguagesChange(selectedLanguages.toggle(language)) },
+                            label = { Text(language) },
+                        )
+                    }
+                }
+                Text(
+                    text = "${filteredSources.size} of ${builtInSources.size} sources",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (builtInSources.isEmpty()) {
-            item { EmptyBrowseCard("Built-in sources are loading or not connected yet.") }
+            item(key = "builtin-empty", contentType = "empty") {
+                EmptyBrowseCard("Built-in sources are loading or not connected yet.")
+            }
+        } else if (filteredSources.isEmpty()) {
+            item(key = "builtin-no-match", contentType = "empty") {
+                EmptyBrowseCard("No built-in extensions match \"$query\".")
+            }
         }
-        items(builtInSources, key = UnifiedSourceDescriptor::id) { source ->
+        items(filteredSources, key = UnifiedSourceDescriptor::id, contentType = { "source" }) { source ->
             FolioGlassCard(Modifier.fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
@@ -242,29 +322,93 @@ private fun ExtensionStoresTab(
     var showAddDialog by remember { mutableStateOf(false) }
     var removeId by remember { mutableStateOf<Long?>(null) }
     var uninstallTarget by remember { mutableStateOf<BrowseExtensionListing?>(null) }
-    val languages = extensionListings.map(BrowseExtensionListing::language).distinct().sorted()
-    val visibleListings = filterExtensionListings(
-        extensionListings,
-        query,
-        selectedLanguages.toSet(),
-        selectedRatingNames.toRatingSet(),
-    )
+    val languages = remember(extensionListings) {
+        extensionListings.map(BrowseExtensionListing::language).filter(String::isNotBlank).distinct().sorted()
+    }
+    val visibleListings = remember(extensionListings, query, selectedLanguages, selectedRatingNames) {
+        filterExtensionListings(
+            extensionListings,
+            query,
+            selectedLanguages.toSet(),
+            selectedRatingNames.toRatingSet(),
+        )
+    }
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { showAddDialog = true }, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add repository") }
-                OutlinedButton(onClick = onReset, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset defaults") }
-                OutlinedButton(onClick = { onRefresh?.invoke() }, enabled = onRefresh != null && !extensionLoading, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (extensionLoading) "Refreshing…" else "Refresh stores")
+        item(key = "ext-search", contentType = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Search extensions") },
+                    singleLine = true,
+                    trailingIcon = if (query.isNotEmpty()) {
+                        { TextButton(onClick = { onQueryChange("") }) { Text("Clear") } }
+                    } else {
+                        null
+                    },
+                )
+                if (languages.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        languages.forEach { language ->
+                            FilterChip(language in selectedLanguages, {
+                                onLanguagesChange(selectedLanguages.toggle(language))
+                            }, label = { Text(language) })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SourceContentRating.entries.forEach { rating ->
+                        FilterChip(rating.name in selectedRatingNames, {
+                            onRatingNamesChange(selectedRatingNames.toggle(rating.name))
+                        }, label = { Text(rating.name.lowercase()) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { showAddDialog = true }, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Add repository") }
+                    OutlinedButton(onClick = onReset, enabled = repositoryAvailable, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset defaults") }
+                    OutlinedButton(onClick = { onRefresh?.invoke() }, enabled = onRefresh != null && !extensionLoading, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(if (extensionLoading) "Refreshing…" else "Refresh")
+                    }
+                }
+                extensionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (extensionListings.isNotEmpty()) {
+                    Text(
+                        "${visibleListings.size} of ${extensionListings.size} extensions",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
-        if (!repositoryAvailable) {
-            item { EmptyBrowseCard("Repository storage is not connected by the app yet.") }
-        } else if (repositories.isEmpty()) {
-            item { EmptyBrowseCard("No extension stores configured.") }
+        if (extensionListings.isEmpty() && !extensionLoading) {
+            item(key = "ext-empty", contentType = "empty") {
+                EmptyBrowseCard("No extension listing loaded. Refresh a configured repository to check for updates.")
+            }
+        } else if (visibleListings.isEmpty() && !extensionLoading) {
+            item(key = "ext-no-match", contentType = "empty") {
+                EmptyBrowseCard("No extensions match these filters.")
+            }
         }
-        items(repositories, key = { "repo:${it.id}" }) { repository ->
+        items(visibleListings, key = { "extension:${it.packageName}" }, contentType = { "extension" }) { listing ->
+            ExtensionListingCard(listing, onInstall, onUpdate) { uninstallTarget = it }
+        }
+        item(key = "repos-header", contentType = "header") {
+            Text("Repositories", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        }
+        if (!repositoryAvailable) {
+            item(key = "repos-unavailable", contentType = "empty") {
+                EmptyBrowseCard("Repository storage is not connected by the app yet.")
+            }
+        } else if (repositories.isEmpty()) {
+            item(key = "repos-empty", contentType = "empty") {
+                EmptyBrowseCard("No extension stores configured.")
+            }
+        }
+        items(repositories, key = { "repo:${it.id}" }, contentType = { "repo" }) { repository ->
             FolioGlassCard(Modifier.fillMaxWidth()) {
                 Text(repository.name, style = MaterialTheme.typography.titleMedium)
                 Text(repository.url, style = MaterialTheme.typography.bodySmall)
@@ -275,41 +419,6 @@ private fun ExtensionStoresTab(
                 )
                 TextButton(onClick = { removeId = repository.id }) { Text("Remove repository") }
             }
-        }
-        item {
-            Text("Extensions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                label = { Text("Filter extensions") },
-                singleLine = true,
-            )
-            if (languages.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    languages.take(5).forEach { language ->
-                        FilterChip(language in selectedLanguages, {
-                            onLanguagesChange(selectedLanguages.toggle(language))
-                        }, label = { Text(language) })
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SourceContentRating.entries.forEach { rating ->
-                    FilterChip(rating.name in selectedRatingNames, {
-                        onRatingNamesChange(selectedRatingNames.toggle(rating.name))
-                    }, label = { Text(rating.name.lowercase()) })
-                }
-            }
-            extensionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (extensionListings.isEmpty() && !extensionLoading) {
-                EmptyBrowseCard("No extension listing loaded. Refresh a configured repository to check for updates.")
-            } else if (visibleListings.isEmpty() && !extensionLoading) {
-                EmptyBrowseCard("No extensions match these filters.")
-            }
-        }
-        items(visibleListings, key = { "extension:${it.packageName}" }) { listing ->
-            ExtensionListingCard(listing, onInstall, onUpdate) { uninstallTarget = it }
         }
     }
     if (showAddDialog) AddRepositoryDialog(onDismiss = { showAddDialog = false }, onAdd = onAdd)
@@ -404,13 +513,17 @@ private fun AddRepositoryDialog(onDismiss: () -> Unit, onAdd: (ExtensionRepo) ->
         confirmButton = {
             TextButton(onClick = {
                 val parsed = runCatching { URI(url.trim()) }.getOrNull()
-                if (parsed?.scheme != "https" || parsed.host.isNullOrBlank()) {
+                if (parsed == null || !parsed.scheme.equals("https", ignoreCase = true) || parsed.host.isNullOrBlank()) {
                     error = "Enter a valid HTTPS repository URL."
                 } else {
                     val normalized = parsed.toASCIIString().trimEnd('/')
+                    val repoId = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(normalized.toByteArray())
+                        .take(8)
+                        .fold(0L) { result, byte -> (result shl 8) or (byte.toLong() and 0xff) }
                     onAdd(
                         ExtensionRepo(
-                            id = normalized.hashCode().toLong(),
+                            id = repoId,
                             url = normalized,
                             name = parsed.host,
                             type = ExtensionRepoType.CUSTOM,
@@ -436,8 +549,11 @@ private fun GlobalSearchTab(
     onRatingNamesChange: (List<String>) -> Unit,
     focusRequester: FocusRequester,
     onSearch: (String, Set<String>, Set<SourceContentRating>) -> Unit,
+    onResultClick: ((GlobalSearchHit) -> Unit)? = null,
 ) {
-    val languages = descriptors.map(UnifiedSourceDescriptor::language).distinct().take(8)
+    val languages = remember(descriptors) {
+        descriptors.map(UnifiedSourceDescriptor::language).filter(String::isNotBlank).distinct().sorted()
+    }
     val submitSearch = { onSearch(query, selectedLanguageNames.toSet(), selectedRatingNames.toRatingSet()) }
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -457,15 +573,11 @@ private fun GlobalSearchTab(
             ) { Text("Search sources") }
             if (languages.isNotEmpty()) {
                 Text("Languages", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    languages.take(4).forEach { language ->
-                        FilterChip(language in selectedLanguageNames, {
-                            onLanguageNamesChange(selectedLanguageNames.toggle(language))
-                        }, label = { Text(language) })
-                    }
-                }
-                if (languages.size > 4) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    languages.drop(4).forEach { language ->
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    languages.forEach { language ->
                         FilterChip(language in selectedLanguageNames, {
                             onLanguageNamesChange(selectedLanguageNames.toggle(language))
                         }, label = { Text(language) })
@@ -482,8 +594,11 @@ private fun GlobalSearchTab(
             Spacer(Modifier.height(4.dp))
         }
         if (results.isEmpty()) item { EmptyBrowseCard("Search results from built-in, installed, and local sources appear here.") }
-        items(results, key = { "${it.item.mediaType}:${it.item.id}" }) { result ->
-            FolioGlassCard(Modifier.fillMaxWidth()) {
+        items(results, key = { "${it.source.id}:${it.item.mediaType}:${it.item.id}" }) { result ->
+            FolioGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onResultClick?.let { callback -> { callback(result) } },
+            ) {
                 Text(result.item.title, style = MaterialTheme.typography.titleMedium)
                 Text("${result.source.name} · ${result.source.language} · ${result.item.mediaType.name.lowercase()}")
             }
@@ -511,3 +626,17 @@ private fun <T> List<T>.toggle(value: T): List<T> = if (value in this) this - va
 private fun List<String>.toRatingSet(): Set<SourceContentRating> = mapNotNull { name ->
     SourceContentRating.entries.firstOrNull { it.name == name }
 }.toSet()
+
+internal fun preferredSearchLanguageNames(
+    preferredLanguageCodes: Set<String>,
+    descriptors: List<UnifiedSourceDescriptor>,
+): List<String> {
+    val preferredLocales = preferredLanguageCodes.map { Locale.forLanguageTag(it.replace('_', '-')) }
+    val preferredCodes = preferredLocales.map { it.language.lowercase(Locale.ROOT) }.toSet()
+    val preferredNames = preferredLocales.map { it.getDisplayLanguage(Locale.ENGLISH).lowercase(Locale.ROOT) }.toSet()
+    return descriptors.map(UnifiedSourceDescriptor::language).distinct().filter { language ->
+        val normalized = language.lowercase(Locale.ROOT)
+        val code = Locale.forLanguageTag(language.replace('_', '-')).language.lowercase(Locale.ROOT)
+        code in preferredCodes || normalized in preferredCodes || normalized in preferredNames
+    }
+}

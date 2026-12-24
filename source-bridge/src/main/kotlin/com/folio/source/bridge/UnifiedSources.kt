@@ -92,16 +92,17 @@ object SourceIdMapper {
         .take(8).fold(0L) { result, byte -> (result shl 8) or (byte.toLong() and 0xff) }
 }
 
-class MihonSourceAdapter(private val source: Source) : UnifiedMangaSource {
-    override val descriptor: UnifiedSourceDescriptor
-        get() = UnifiedSourceDescriptor(
-            SourceIdMapper.forMihon(source.id),
-            source.name,
-            source.language,
-            MediaType.MANGA,
-            SourceKind.MIHON_MANGA,
-            origin = "mihon:${source.id}",
-        )
+class MihonSourceAdapter(
+    private val source: Source,
+    override val descriptor: UnifiedSourceDescriptor = UnifiedSourceDescriptor(
+        SourceIdMapper.forMihon(source.id),
+        source.name,
+        source.language,
+        MediaType.MANGA,
+        SourceKind.MIHON_MANGA,
+        origin = "mihon:${source.id}",
+    ),
+) : UnifiedMangaSource {
 
     override suspend fun search(request: SourceSearchRequest): List<MangaItem> =
         source.getSearchManga(request.page, request.query, eu.kanade.tachiyomi.source.model.FilterList())
@@ -222,17 +223,18 @@ class UnifiedSourceManager @Inject constructor(
     val installedAnimeSources: StateFlow<List<UnifiedAnimeSource>> = externalAnime.asStateFlow()
 
     fun register(source: Source) {
+        val mappedId = SourceIdMapper.forMihon(source.id)
+        SourceIdMapper.register(source.name, source.language, mappedId, source.id)
         val unified = MihonSourceAdapter(source)
         registerDownloadResolver(unified)
-        SourceIdMapper.register(source.name, source.language, unified.descriptor.id, source.id)
-        externalManga.value = (externalManga.value.filterNot { it.descriptor.id == source.id } + unified)
+        externalManga.value = externalManga.value.filterNot { it.descriptor.id == unified.descriptor.id } + unified
     }
 
     fun register(source: AnimeSource) {
         val unified = AniyomiSourceAdapter(source)
-        registerDownloadResolver(unified)
         SourceIdMapper.register(source.name, source.language, unified.descriptor.id, source.id)
-        externalAnime.value = (externalAnime.value.filterNot { it.descriptor.id == source.id } + unified)
+        registerDownloadResolver(unified)
+        externalAnime.value = externalAnime.value.filterNot { it.descriptor.id == unified.descriptor.id } + unified
     }
 
     /** Rebinds built-in source resolvers after process recreation; queued jobs contain only DB IDs. */

@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -123,12 +124,10 @@ class DeviceHardwareProfiler(
 
 @Suppress("DEPRECATION")
 private fun readDisplayHardwareProfile(context: Context): DisplayHardwareProfile {
+    val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-    val display = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-        context.display
-    } else {
-        windowManager?.defaultDisplay
-    }
+    // Application contexts throw on Context.display (API 30+); query DisplayManager directly.
+    val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY) ?: windowManager?.defaultDisplay
     val dimensions = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && display != null) {
         display.mode.let { it.physicalWidth to it.physicalHeight }
     } else {

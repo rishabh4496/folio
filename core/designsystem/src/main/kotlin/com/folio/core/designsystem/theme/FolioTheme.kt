@@ -10,7 +10,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.folio.core.designsystem.glass.rememberFolioAverageFrameTimeMillis
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -24,19 +26,27 @@ enum class FolioThemePreset {
     MATERIAL_DYNAMIC,
 }
 
+enum class FolioColorMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+}
+
 val LocalEInkMode = staticCompositionLocalOf { false }
 val LocalMotionEnabled = staticCompositionLocalOf { true }
 val LocalGlassEnabled = staticCompositionLocalOf { false }
 val LocalGlassDensity = staticCompositionLocalOf { 0f }
+val LocalAverageFrameTimeMillis = compositionLocalOf { 0f }
 
 @Composable
 fun FolioTheme(
     preset: FolioThemePreset = FolioThemePreset.OBSIDIAN_OLED,
     darkTheme: Boolean? = null,
+    colorMode: FolioColorMode = FolioColorMode.SYSTEM,
     glassDensity: Float = 0.35f,
     content: @Composable () -> Unit,
 ) {
-    val useDarkTheme = darkTheme ?: isSystemInDarkTheme()
+    val useDarkTheme = darkTheme ?: defaultDarkTheme(preset, isSystemInDarkTheme(), colorMode)
     val context = LocalContext.current
     val useDynamicColors = preset == FolioThemePreset.MATERIAL_DYNAMIC &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !LocalInspectionMode.current
@@ -47,23 +57,56 @@ fun FolioTheme(
     }
     val isEInk = isEInkPreset(preset)
     val effectiveGlassDensity = effectiveGlassDensity(preset, glassDensity)
+    // Register a single FrameMetrics listener per theme tree instead of one per glass widget.
+    val averageFrameTimeMillis = if (effectiveGlassDensity > 0f && !isEInk && !LocalInspectionMode.current) {
+        rememberFolioAverageFrameTimeMillis()
+    } else {
+        0f
+    }
 
     CompositionLocalProvider(
         LocalEInkMode provides isEInk,
         LocalMotionEnabled provides themeMotionEnabled(preset),
         LocalGlassEnabled provides (effectiveGlassDensity > 0f),
         LocalGlassDensity provides effectiveGlassDensity,
+        LocalAverageFrameTimeMillis provides averageFrameTimeMillis,
     ) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }
 
+/** Public helper so activities can align system bar icon contrast with the active theme preset. */
+fun isDarkFolioTheme(
+    preset: FolioThemePreset,
+    systemDarkTheme: Boolean,
+    colorMode: FolioColorMode = FolioColorMode.SYSTEM,
+): Boolean = defaultDarkTheme(preset, systemDarkTheme, colorMode)
+
 internal fun isEInkPreset(preset: FolioThemePreset): Boolean = preset == FolioThemePreset.E_INK_MONO
+
+internal fun defaultDarkTheme(
+    preset: FolioThemePreset,
+    systemDarkTheme: Boolean,
+    colorMode: FolioColorMode = FolioColorMode.SYSTEM,
+): Boolean =
+    when (preset) {
+        FolioThemePreset.OBSIDIAN_OLED,
+        FolioThemePreset.AURORA_LIQUID_GLASS,
+        FolioThemePreset.CYBER_SLATE,
+        -> true
+        FolioThemePreset.ARCHIVAL_SEPIA, FolioThemePreset.E_INK_MONO -> false
+        FolioThemePreset.MATERIAL_DYNAMIC ->
+            when (colorMode) {
+                FolioColorMode.SYSTEM -> systemDarkTheme
+                FolioColorMode.LIGHT -> false
+                FolioColorMode.DARK -> true
+            }
+    }
 
 internal fun themeMotionEnabled(preset: FolioThemePreset): Boolean = !isEInkPreset(preset)
 
 internal fun effectiveGlassDensity(preset: FolioThemePreset, requestedDensity: Float): Float =
-    if (isEInkPreset(preset)) 0f else requestedDensity.coerceIn(0f, 1f)
+    if (isEInkPreset(preset)) 0f else requestedDensity.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
 
 internal fun presetColorScheme(preset: FolioThemePreset, darkTheme: Boolean): ColorScheme {
     val palette = when (preset) {

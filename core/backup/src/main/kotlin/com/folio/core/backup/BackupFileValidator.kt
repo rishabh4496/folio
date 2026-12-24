@@ -46,7 +46,8 @@ object BackupFileValidator {
         if (!result.valid) throw IOException(result.error)
     }
 
-    private fun BufferedSource.skipGroup(parentField: Long) {
+    private fun BufferedSource.skipGroup(parentField: Long, depth: Int = 1) {
+        require(depth <= MAX_GROUP_DEPTH) { "Protobuf group nesting limit exceeded" }
         while (true) {
             val tag = readVarint()
             val field = tag ushr 3
@@ -58,7 +59,7 @@ object BackupFileValidator {
                     require(length >= 0) { "Invalid Protobuf group field length" }
                     skip(length)
                 }
-                START_GROUP -> skipGroup(field)
+                START_GROUP -> skipGroup(field, depth + 1)
                 END_GROUP -> {
                     require(field == parentField) { "Mismatched Protobuf end-group tag" }
                     return
@@ -88,6 +89,7 @@ object BackupFileValidator {
     private const val START_GROUP = 3
     private const val END_GROUP = 4
     private const val FIXED_32 = 5
+    private const val MAX_GROUP_DEPTH = 64
     private const val FIXED_64_BYTES = 8L
     private const val FIXED_32_BYTES = 4L
     private const val MAX_VARINT_BYTES = 10

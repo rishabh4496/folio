@@ -57,6 +57,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import androidx.paging.filter
 import androidx.paging.compose.collectAsLazyPagingItems
 import coil3.compose.rememberAsyncImagePainter
@@ -182,7 +183,7 @@ class LibraryViewModel @Inject constructor(
                 }
             }
         }
-    }
+    }.cachedIn(viewModelScope)
 
     val chapters: ChapterRepository get() = chapterRepository
     val episodes: EpisodeRepository get() = episodeRepository
@@ -473,7 +474,7 @@ private fun UnreadLibraryPane(
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text("Unread chapters", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }
-            items(unreadChapters.itemCount, key = { index -> "chapter-$index" }) { index ->
+        items(unreadChapters.itemCount, key = { index -> unreadChapters[index]?.let { "chapter-${it.id}" } ?: "chapter-placeholder-$index" }) { index ->
             val unit = unreadChapters[index] ?: return@items
             if (categoryMediaIds?.contains(unit.mediaId) != false &&
                 (query.isBlank() || unit.name.contains(query, true) || unit.mediaId.toString().contains(query))) {
@@ -481,7 +482,7 @@ private fun UnreadLibraryPane(
             }
         }
         item { Text("Unseen episodes", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleMedium) }
-            items(unseenEpisodes.itemCount, key = { index -> "episode-$index" }) { index ->
+        items(unseenEpisodes.itemCount, key = { index -> unseenEpisodes[index]?.let { "episode-${it.id}" } ?: "episode-placeholder-$index" }) { index ->
             val unit = unseenEpisodes[index] ?: return@items
             if (categoryMediaIds?.contains(unit.mediaId) != false &&
                 (query.isBlank() || unit.name.contains(query, true) || unit.mediaId.toString().contains(query))) {
@@ -558,7 +559,8 @@ fun HistoryScreen(
         }
     }
     val groupedHistory = remember(visibleHistory) {
-        visibleHistory.groupBy { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(it.lastReadEpochMs)) }
+        val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+        visibleHistory.groupBy { dateFormat.format(Date(it.lastReadEpochMs)) }
     }
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
@@ -570,39 +572,41 @@ fun HistoryScreen(
             }
         },
     ) { padding ->
-        if (visibleHistory.isEmpty()) {
-            FolioEmptyState(
-                if (query.isBlank()) "No reading history yet" else "No matches",
-                if (query.isBlank()) "Your recently read chapters and episodes will appear here." else "Try a series or chapter ID.",
-                modifier = Modifier.padding(padding),
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                        placeholder = { Text("Search history") },
-                        singleLine = true,
-                    )
-                }
-                groupedHistory.forEach { (date, entries) ->
-                    item(key = "header-$date") { Text(date, modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall) }
-                    items(entries, key = { "${it.mediaId}:${it.chapterOrEpisodeId}" }) { item ->
-                        FolioGlassCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Series ${item.mediaId}", style = MaterialTheme.typography.titleMedium)
-                                    Text("${item.mediaType.name.lowercase()} · ${item.readDurationMs / 60_000} min", style = MaterialTheme.typography.bodySmall)
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (history.isNotEmpty() || query.isNotBlank()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    placeholder = { Text("Search history") },
+                    singleLine = true,
+                )
+            }
+            if (visibleHistory.isEmpty()) {
+                FolioEmptyState(
+                    if (query.isBlank()) "No reading history yet" else "No matches",
+                    if (query.isBlank()) "Your recently read chapters and episodes will appear here." else "Try a series or chapter ID.",
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groupedHistory.forEach { (date, entries) ->
+                        item(key = "header-$date") { Text(date, modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleSmall) }
+                        items(entries, key = { "${it.mediaId}:${it.chapterOrEpisodeId}" }) { item ->
+                            FolioGlassCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Series ${item.mediaId}", style = MaterialTheme.typography.titleMedium)
+                                        Text("${item.mediaType.name.lowercase()} · ${item.readDurationMs / 60_000} min", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(enabled = onResume != null, onClick = { onResume?.invoke(item) }) { Text("Resume") }
+                                    TextButton(onClick = { viewModel.removeHistory(item) }) { Text("Remove") }
                                 }
-                                TextButton(enabled = onResume != null, onClick = { onResume?.invoke(item) }) { Text("Resume") }
-                                TextButton(onClick = { viewModel.removeHistory(item) }) { Text("Remove") }
                             }
                         }
                     }
@@ -690,14 +694,14 @@ fun SeriesDetailScreen(
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(chapters.itemCount, key = { index -> chapters.peek(index)?.id ?: "chapter-$index" }) { index ->
                     val unit = chapters[index]
-                    if (unit != null) ReadingUnitRow(unit)
+                    if (unit != null) ReadingUnitRow(unit, onClick = onReadOrWatch?.let { cb -> { cb(item) } })
                 }
             }
         } else if (episodes != null) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(episodes.itemCount, key = { index -> episodes.peek(index)?.id ?: "episode-$index" }) { index ->
                     val unit = episodes[index]
-                    if (unit != null) ReadingUnitRow(unit)
+                    if (unit != null) ReadingUnitRow(unit, onClick = onReadOrWatch?.let { cb -> { cb(item) } })
                 }
             }
         }
@@ -705,12 +709,19 @@ fun SeriesDetailScreen(
 }
 
 @Composable
-private fun ReadingUnitRow(unit: ReadingUnit) {
-    FolioGlassCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+private fun ReadingUnitRow(unit: ReadingUnit, onClick: (() -> Unit)? = null) {
+    val statusLabel = when (unit) {
+        is EpisodeItem -> if (unit.seen || unit.read) "Watched" else "Unwatched"
+        else -> if (unit.read) "Read" else "Unread"
+    }
+    FolioGlassCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        onClick = onClick,
+    ) {
         Text(unit.name, style = MaterialTheme.typography.titleSmall)
         val metadata = listOfNotNull(unit.scanlator, unit.chapterNumber.takeIf { it >= 0f }?.let { "#${it}" }).joinToString(" · ")
         if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall)
-        Text(if (unit.read || (unit is EpisodeItem && unit.seen)) "Read" else "Unread", style = MaterialTheme.typography.labelSmall)
+        Text(statusLabel, style = MaterialTheme.typography.labelSmall)
     }
 }
 
